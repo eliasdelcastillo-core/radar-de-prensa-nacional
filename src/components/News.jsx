@@ -1,6 +1,9 @@
 import { ArrowUpRight, ChevronLeft, ChevronRight, Newspaper } from 'lucide-react';
 import { formatDate, formatNumber } from '../format.js';
 
+const mentionLabels = { title: 'el título', subtitle: 'el subtítulo', text: 'el cuerpo' };
+const mentionList = new Intl.ListFormat('es');
+
 function originalStoryUrl(value) {
   if (!value || typeof value !== 'string') return null;
   try {
@@ -11,8 +14,9 @@ function originalStoryUrl(value) {
   }
 }
 
-function NewsRow({ story }) {
+function NewsRow({ story, department }) {
   const url = originalStoryUrl(story.url);
+  const mentions = story.departmentMentions?.[department]?.map(field => mentionLabels[field]).filter(Boolean) ?? [];
   return (
     <li className="news-row">
       <h3>
@@ -26,11 +30,12 @@ function NewsRow({ story }) {
         <span>{story.source}</span>
         <time dateTime={story.publishedAt}>{formatDate(story.publishedAt)}</time>
       </div>
+      {mentions.length > 0 && <p className="news-mention">Mención en {mentionList.format(mentions)}</p>}
     </li>
   );
 }
 
-export function News({ articles, total, page, pageSize, onPage }) {
+export function News({ articles, total, page, pageSize, department, onPage }) {
   const pageCount = Math.ceil(total / pageSize);
   const countLabel = formatNumber(total) + (total === 1 ? ' publicación' : ' publicaciones');
 
@@ -44,7 +49,7 @@ export function News({ articles, total, page, pageSize, onPage }) {
       {total > 0 ? (
         <>
           <ul className="news-list">
-            {articles.map(story => <NewsRow key={story.id} story={story} />)}
+            {articles.map(story => <NewsRow key={story.id} story={story} department={department} />)}
           </ul>
           {pageCount > 1 && (
             <nav className="pagination" aria-label="Páginas de noticias">

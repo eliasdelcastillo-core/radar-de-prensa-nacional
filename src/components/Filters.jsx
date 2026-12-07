@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
-import { DEPARTMENTS } from '../data/departments.js';
+import departments from '../../scripts/departamentos.json';
 
 function SelectFilter({ label, value, placeholder, options, onChange }) {
   return (
@@ -27,6 +27,7 @@ const periods = [
 ];
 
 const selectOptions = values => values.map(value => ({ value, label: value }));
+const departmentOptions = selectOptions(departments);
 
 function CustomPeriod({ applied, onApply }) {
   const [from, setFrom] = useState(applied.from);
@@ -94,7 +95,7 @@ export function Filters({ filters, facets, onChange, onPeriodChange, onClear }) 
           onChange={value => onChange('source', value)} />
         <SelectFilter label="Tema" value={filters.topic} placeholder="Todos los temas" options={selectOptions(facets.topics)}
           onChange={value => onChange('topic', value)} />
-        <SelectFilter label="Departamento" value={filters.department} placeholder="Toda Bolivia" options={selectOptions(DEPARTMENTS)}
+        <SelectFilter label="Departamento" value={filters.department} placeholder="Toda Bolivia" options={departmentOptions}
           onChange={value => onChange('department', value)} />
       </div>
       {custom && <CustomPeriod applied={filters} onApply={onPeriodChange} />}

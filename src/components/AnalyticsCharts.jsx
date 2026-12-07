@@ -10,7 +10,6 @@ const units = [
 ];
 
 const toneLabels = { positive: 'Positivo', neutral: 'Neutral', negative: 'Negativo' };
-const stanceLabels = { positive: 'Positivo (favorable)', neutral: 'Neutral', negative: 'Negativo (desfavorable)' };
 
 export function MeasureSelect({ label, value, options, onChange }) {
   return (
@@ -26,7 +25,7 @@ export function MeasureSelect({ label, value, options, onChange }) {
   );
 }
 
-export function RankedList({ title, items, onSelect, accent = false, denominator }) {
+export function RankedList({ title, items, onSelect, accent = false }) {
   const max = items[0]?.count || 1;
   return (
     <section className={accent ? 'analysis-card ranked-card ranked-accent' : 'analysis-card ranked-card'}>
@@ -37,10 +36,7 @@ export function RankedList({ title, items, onSelect, accent = false, denominator
             const row = (
               <>
                 <span>{label}{type && <small className="ranked-type">{type}</small>}</span>
-                <span className="ranked-value">
-                  {formatNumber(count)}
-                  {denominator > 0 && <small>{formatPercent(count / denominator)}</small>}
-                </span>
+                <span className="ranked-value">{formatNumber(count)}</span>
               </>
             );
             return (
@@ -49,7 +45,7 @@ export function RankedList({ title, items, onSelect, accent = false, denominator
                   <button type="button" className="ranked-label" onClick={() => onSelect(id ?? label)}>{row}</button>
                 ) : <div className="ranked-label">{row}</div>}
                 <div className="ranked-track" aria-hidden="true">
-                  <span style={{ width: (count / (denominator || max)) * 100 + '%' }} />
+                  <span style={{ width: (count / max) * 100 + '%' }} />
                 </div>
               </li>
             );
@@ -172,9 +168,8 @@ export function CoverageTrend({ daily, topics, thematic = false }) {
   );
 }
 
-export function PolarityChart({ counts, stance = false }) {
+export function PolarityChart({ counts }) {
   const total = sumPolarity(counts);
-  const labels = stance ? stanceLabels : toneLabels;
   return (
     <ul className="polarity-list">
       {POLARITY.map(polarity => {
@@ -183,7 +178,7 @@ export function PolarityChart({ counts, stance = false }) {
         return (
           <li key={polarity}>
             <div className="polarity-label">
-              <span><i className="polarity-dot" data-polarity={polarity} aria-hidden="true" />{labels[polarity]}</span>
+              <span><i className="polarity-dot" data-polarity={polarity} aria-hidden="true" />{toneLabels[polarity]}</span>
               <span>{formatNumber(count)}{total > 0 && <small>{formatPercent(share)}</small>}</span>
             </div>
             <div className="polarity-track" aria-hidden="true">

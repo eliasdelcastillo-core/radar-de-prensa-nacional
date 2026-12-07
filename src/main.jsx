@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowUp, AudioLines, CalendarDays } from 'lucide-react';
+import { ArrowUp, CalendarDays, Radar } from 'lucide-react';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/newsreader';
 import { Filters } from './components/Filters.jsx';
@@ -26,7 +26,7 @@ function App() {
     const timer = window.setTimeout(async () => {
       try {
         const data = await getOverview(filters, controller.signal);
-        if (!controller.signal.aborted) setSnapshot({ data, page: filters.page });
+        if (!controller.signal.aborted) setSnapshot({ data, page: filters.page, department: filters.department });
       } catch {
         if (!controller.signal.aborted) setError('No se pudo cargar la cobertura. Vuelve a intentarlo.');
       } finally {
@@ -61,8 +61,8 @@ function App() {
         <div className="shell masthead-inner">
           <div>
             <h1 className="wordmark">
-              <span className="wordmark-icon"><AudioLines size={26} strokeWidth={1.8} aria-hidden="true" /></span>
-              <span>Pulso de Bolivia</span>
+              <span className="wordmark-icon"><Radar size={26} strokeWidth={1.8} aria-hidden="true" /></span>
+              <span>Radar de Prensa Nacional</span>
             </h1>
           </div>
           {overview?.window && (
@@ -88,12 +88,13 @@ function App() {
             <Analytics analytics={overview.analytics} total={overview.total}
               onTopic={topic => updateFilter('topic', topic)} onTerm={term => updateFilter('q', term)} />
             <News articles={overview.articles} total={overview.total} page={snapshot.page} pageSize={PAGE_SIZE}
+              department={snapshot.department}
               onPage={page => setFilters(current => ({ ...current, page }))} />
           </div>
         )}
       </main>
       <footer className="shell footer">
-        <span>Pulso de Bolivia</span>
+        <span>Radar de Prensa Nacional</span>
         <span>Observatorio de prensa digital</span>
         <a href="#inicio">Volver arriba <ArrowUp size={15} aria-hidden="true" /></a>
       </footer>

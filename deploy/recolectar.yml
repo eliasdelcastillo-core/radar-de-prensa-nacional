@@ -1,4 +1,4 @@
-name: Recolectar y actualizar Pulso de Bolivia
+name: Recolectar y actualizar Radar de Prensa Nacional
 
 on:
   schedule:
@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: corpus-pulso-bolivia
+  group: corpus-radar-de-prensa-nacional
   cancel-in-progress: false
 
 jobs:
@@ -56,22 +56,22 @@ jobs:
           fi
       - name: Sincronizar el JSON público y activar GitHub Pages
         env:
-          PULSO_PUBLIC_DEPLOY_KEY: ${{ secrets.PULSO_PUBLIC_DEPLOY_KEY }}
+          RADAR_PUBLIC_DEPLOY_KEY: ${{ secrets[vars.RADAR_DEPLOY_SECRET_NAME || 'RADAR_PUBLIC_DEPLOY_KEY'] }}
           REPUBLISH: ${{ inputs.publish_only }}
         run: |
           set -euo pipefail
-          test -n "$PULSO_PUBLIC_DEPLOY_KEY"
+          test -n "$RADAR_PUBLIC_DEPLOY_KEY"
           publish_dir="$(mktemp -d)"
           trap 'rm -f "$publish_dir/id_ed25519"' EXIT
           umask 077
-          printf '%s\n' "$PULSO_PUBLIC_DEPLOY_KEY" > "$publish_dir/id_ed25519"
-          unset PULSO_PUBLIC_DEPLOY_KEY
+          printf '%s\n' "$RADAR_PUBLIC_DEPLOY_KEY" > "$publish_dir/id_ed25519"
+          unset RADAR_PUBLIC_DEPLOY_KEY
           python scripts/recolectar.py --project-existing --public-output "$publish_dir/noticias.json"
 
           # Clave de host Ed25519 publicada por GitHub.
           printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$publish_dir/known_hosts"
           export GIT_SSH_COMMAND="ssh -i '$publish_dir/id_ed25519' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$publish_dir/known_hosts'"
-          git clone --quiet --depth 1 --single-branch --branch main git@github.com:eliasdelcastillo-core/pulso-de-bolivia.git "$publish_dir/sitio"
+          git clone --quiet --depth 1 --single-branch --branch main git@github.com:eliasdelcastillo-core/radar-de-prensa-nacional.git "$publish_dir/sitio"
           cd "$publish_dir/sitio"
           cp "$publish_dir/noticias.json" public/datos/noticias.json
           git add -- public/datos/noticias.json
@@ -81,8 +81,8 @@ jobs:
             if [[ "$REPUBLISH" != "true" ]]; then
               exit 0
             fi
-            git commit --allow-empty -m 'Volver a publicar el corpus de Pulso de Bolivia'
+            git commit --allow-empty -m 'Volver a publicar el corpus de Radar de Prensa Nacional'
           else
-            git commit -m 'Actualizar el JSON público de Pulso de Bolivia'
+            git commit -m 'Actualizar el JSON público de Radar de Prensa Nacional'
           fi
           git push origin HEAD:refs/heads/main

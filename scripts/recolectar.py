@@ -1,4 +1,4 @@
-"""Recolecta publicaciones públicas y genera el corpus JSON de Pulso de Bolivia."""
+"""Recolecta publicaciones públicas y genera el corpus JSON de Radar de Prensa Nacional."""
 import argparse
 import gzip
 import hashlib
@@ -19,12 +19,12 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree
 
-from clasificar import ACTORS, annotate, assess_tone_and_stance
+from clasificar import ACTORS, annotate, assess_tone, department_mentions
 from paginas import BOLIVIA, Page, article_from_page, clean, date_value, host_key, public_url, url_date
 
 
 ROOT = Path(__file__).resolve().parents[1]
-USER_AGENT = "PulsoBolivia/1.0 (recoleccion editorial)"
+USER_AGENT = "RadarDePrensaNacional/1.0 (recoleccion editorial)"
 BASELINE = date(2026, 11, 16)
 LIMIT_BYTES = 28 * 1024 * 1024
 
@@ -450,7 +450,7 @@ def write_json(path, payload):
 
 def projection(corpus):
     visible = ("id", "sourceId", "source", "url", "title", "publishedAt", "datePrecision",
-               "topic", "department", "actors", "sentiment", "emotions", "stance", "frames")
+               "topic", "actors", "sentiment", "emotions")
     return {
         "schemaVersion": corpus["schemaVersion"],
         "generatedAt": corpus["generatedAt"],
@@ -459,7 +459,13 @@ def projection(corpus):
             actor_id: {key: actor[key] for key in ("label", "type")}
             for actor_id, actor in corpus["actors"].items()
         },
-        "articles": [{key: article[key] for key in visible if key in article} for article in corpus["articles"]],
+        "articles": [
+            {
+                **{key: article[key] for key in visible if key in article},
+                "departmentMentions": article["departmentMentions"] if "departmentMentions" in article else department_mentions(article),
+            }
+            for article in corpus["articles"]
+        ],
     }
 
 
@@ -469,9 +475,14 @@ def save_run(args, start, end, all_sources, reports, received):
         key = (article["sourceId"], url_key(article["url"]))
         previous = merged.get(key, {})
         improved = {field: value for field, value in article.items() if value is not None}
-        merged[key] = {**previous, **improved, "collectedAt": previous.get("collectedAt", article["collectedAt"])}
+        updated = {**previous, **improved, "collectedAt": previous.get("collectedAt", article["collectedAt"])}
+        updated["departmentMentions"] = department_mentions(updated)
+        merged[key] = updated
     if not merged:
         return 0
+    for article in merged.values():
+        if "departmentMentions" not in article:
+            article["departmentMentions"] = department_mentions(article)
     corpus = {
         "schemaVersion": 1,
         "generatedAt": datetime.now(BOLIVIA).isoformat(),
@@ -509,6 +520,8 @@ def main():
         corpus = json.loads(args.output.read_text(encoding="utf-8"))
         if corpus.get("schemaVersion") != 1 or not isinstance(corpus.get("articles"), list) or not corpus["articles"]:
             parser.error("El corpus privado no contiene publicaciones en el formato esperado.")
+        for article in corpus["articles"]:
+            article["departmentMentions"] = department_mentions(article)
         write_json(args.public_output, projection(corpus))
         print(f"{len(corpus['articles'])} publicaciones en la proyección pública")
         return 0
@@ -517,15 +530,12 @@ def main():
             parser.error("--assess-existing actúa sobre el corpus guardado y no admite filtros de recolección.")
         corpus = json.loads(args.output.read_text(encoding="utf-8"))
         for article in corpus["articles"]:
-            assessment = assess_tone_and_stance(article)
-            article.update(assessment)
-            article["actors"] = sorted(set(article.get("actors", ())) | assessment["stance"].keys())
+            article.update(assess_tone(article))
         corpus["generatedAt"] = datetime.now(BOLIVIA).isoformat()
         write_json(args.output, corpus)
         write_json(args.public_output, projection(corpus))
         tones = sum(bool(article["sentiment"]) for article in corpus["articles"])
-        positions = sum(len(article["stance"]) for article in corpus["articles"])
-        print(f"{len(corpus['articles'])} publicaciones, {tones} con tono y {positions} evaluaciones de posición")
+        print(f"{len(corpus['articles'])} publicaciones, {tones} con tono clasificado")
         return 0
     now = datetime.now(BOLIVIA)
     if args.daily and (args.from_date or args.to_date):

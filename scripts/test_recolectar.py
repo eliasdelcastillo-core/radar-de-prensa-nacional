@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import date
 
-from clasificar import annotate, assess_tone_and_stance
+from clasificar import annotate, assess_tone, department_mentions
 from paginas import Page, article_from_page, date_value, public_url, url_date
 from recolectar import discover_lists, discover_wordpress_posts, projection, rss_records
 
@@ -35,7 +35,7 @@ class ArticleTest(unittest.TestCase):
         self.assertEqual(article["publishedAt"], "2026-11-29T11:02:00-04:00")
         self.assertNotIn("Contenido ajeno", article["text"])
         analysis = annotate(article, "politica")
-        self.assertEqual(analysis["department"], "Tarija")
+        self.assertEqual(analysis["topic"], "Política")
         self.assertEqual(analysis["actors"], ["rodrigo-paz", "ejecutivo"])
         self.assertIsNone(analysis["sentiment"])
 
@@ -43,28 +43,44 @@ class ArticleTest(unittest.TestCase):
         page = Page('<ku-card url="/politica/nota" created-at="29/11/2026 14:50"></ku-card>')
         self.assertEqual(page.link_times["/politica/nota"], "29/11/2026 14:50")
         self.assertIsNone(public_url("https://example.test", "https://otro.test/nota"))
-        child = {"id": "n1", "url": "https://example.test/nota", "text": "Texto reservado", "author": "Autora"}
+        child = {"id": "n1", "url": "https://example.test/nota", "text": "Texto reservado sobre Beni", "author": "Autora",
+                 "subtitle": "Vecinos de Cochabamba",
+                 "department": "Tarija", "stance": {"actor": "positive"}, "frames": ["Conflicto"],
+                 "topic": "Política", "actors": ["actor"], "sentiment": "positive", "emotions": ["Optimismo"]}
         source = {"id": "medio", "name": "Medio", "url": "https://example.test", "diagnostics": "Privado"}
         actor = {"label": "Referente", "type": "Institución", "notes": "Privadas"}
         public = projection({"schemaVersion": 1, "generatedAt": "", "sources": [source],
                              "actors": {"actor": actor}, "articles": [child], "lastRun": {"errors": []}})
-        self.assertEqual(public["articles"], [{"id": "n1", "url": "https://example.test/nota"}])
+        self.assertEqual(public["articles"], [{"id": "n1", "url": "https://example.test/nota",
+                                                "departmentMentions": {"Cochabamba": ["subtitle"], "Beni": ["text"]},
+                                                "topic": "Política", "actors": ["actor"],
+                                                "sentiment": "positive", "emotions": ["Optimismo"]}])
         self.assertEqual(public["sources"], [{key: source[key] for key in ("id", "name", "url")}])
         self.assertEqual(public["actors"], {"actor": {"label": "Referente", "type": "Institución"}})
         self.assertNotIn("lastRun", public)
 
+    def test_department_mentions_across_editorial_fields(self):
+        article = {"title": "Obras en La Paz y Santa Cruz de la Sierra", "subtitle": "También llegarán a POTOSI",
+                   "text": "La Paz, Beni y Cochabamba participan. Beni ratificó su apoyo.", "section": "Oruro"}
+        self.assertEqual(department_mentions(article), {
+            "La Paz": ["title", "text"], "Santa Cruz": ["title"], "Potosí": ["subtitle"],
+            "Beni": ["text"], "Cochabamba": ["text"],
+        })
+
+    def test_department_mentions_exclude_common_homonyms(self):
+        article = {"title": "El Nobel de la Paz y la paz en el mundo",
+                   "subtitle": "José Manuel Pando y Andrés de Santa Cruz",
+                   "text": "Santa Cruz de Tenerife, San Luis Potosí y beniano. Visita el departamento de la paz."}
+        self.assertEqual(department_mentions(article), {"La Paz": ["text"]})
+        self.assertEqual(department_mentions({"title": "Santa", "subtitle": "Cruz"}), {})
+        self.assertEqual(department_mentions({"title": "Noticias sobre Pando, Montes y Saavedra"}), {})
+
     def test_classification_requires_explicit_assessment(self):
-        self.assertIsNone(assess_tone_and_stance({"text": "“Es lamentable”, dijo el dirigente."})["sentiment"])
-        self.assertIsNone(assess_tone_and_stance({"text": "Es preocupante. Es alentador."})["sentiment"])
-        self.assertEqual(assess_tone_and_stance({"text": "Es alentador. Merece reconocimiento."})["sentiment"], "positive")
-        self.assertEqual(assess_tone_and_stance({"section": "Noticias", "text": "Respaldamos a Rodrigo Paz."})["stance"], {})
-        self.assertEqual(assess_tone_and_stance({"section": "Opinión", "text": "No apoyamos a Rodrigo Paz."})["stance"],
-                         {"rodrigo-paz": "negative"})
-        self.assertEqual(assess_tone_and_stance({"section": "Opinión", "text": "Respaldamos a Rodrigo Paz y a Edman Lara."})["stance"], {})
-        self.assertEqual(assess_tone_and_stance({"section": "Editorial",
-                         "text": "El Gobierno de Rodrigo Paz, pese al nuevo anuncio, sigue siendo un gobierno sin rumbo."})["stance"],
-                         {"ejecutivo": "negative"})
-        self.assertEqual(assess_tone_and_stance({"section": "Editorial", "text": "Rodrigo Paz no se equivocó."})["stance"], {})
+        self.assertIsNone(assess_tone({"text": "“Es lamentable”, dijo el dirigente."})["sentiment"])
+        self.assertIsNone(assess_tone({"text": "Es preocupante. Es alentador."})["sentiment"])
+        self.assertIsNone(assess_tone({"text": "No es alentador."})["sentiment"])
+        self.assertEqual(assess_tone({"text": "Es alentador. Merece reconocimiento."}),
+                         {"sentiment": "positive", "emotions": ["Aprecio", "Optimismo"]})
 
     def test_specific_body_overrides_layout_selectors(self):
         for name in ("entry-content no-share", "qtexto pt-3", "t-content__body"):

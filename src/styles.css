@@ -251,6 +251,7 @@ ul { padding: 0; list-style: none; }
   font-size: 11px;
 }
 .news-meta > span { font-weight: 650; }
+.news-mention { margin-top: 4px; color: var(--accent-dark); font-size: 12px; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; padding-top: 17px; color: var(--muted); font-size: 13px; }
 .icon-button {
   display: grid;
@@ -470,7 +471,6 @@ ul { padding: 0; list-style: none; }
 .chart-legend li { display: inline-flex; align-items: center; gap: 5px; }
 .stacked-bar { display: flex; flex-direction: column-reverse; overflow: hidden; width: min(68%, 52px); height: 100%; border-radius: 3px 3px 0 0; }
 .stacked-bar > span { display: block; }
-.target-heading { margin-top: 14px; }
 
 .empty { padding-block: 42px; text-align: center; color: var(--muted); }
 .empty svg { color: var(--accent-dark); }
@@ -502,7 +502,7 @@ ul { padding: 0; list-style: none; }
   .news-module .module-header { min-height: 0; }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 960px) {
   .filters { padding-inline: 16px; }
   .filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   .search-field { grid-column: 1 / -1; }
@@ -511,7 +511,7 @@ ul { padding: 0; list-style: none; }
 @media (max-width: 690px) {
   .shell { width: calc(100% - 34px); }
   .masthead-inner { flex-wrap: wrap; padding-block: 15px 12px; gap: 10px 24px; }
-  .wordmark { gap: 9px; }
+  .wordmark { gap: 9px; font-size: clamp(31px, 6.7vw, 44px); line-height: 1; }
   .wordmark-icon { width: 34px; height: 34px; }
   .wordmark-icon svg { width: 21px; height: 21px; }
   .period { padding-left: 0; border: 0; }

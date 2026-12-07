@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
-import { BarChart3, ChartNoAxesCombined, Compass, Focus, MapPin, MessageCircle, Network, Quote } from 'lucide-react';
+import { BarChart3, ChartNoAxesCombined, Compass, MessageCircle, Network } from 'lucide-react';
 import { compareTopics, sumPolarity } from '../data/analysisPeriods.js';
-import { DEPARTMENTS } from '../data/departments.js';
 import { formatNumber, formatPointChange, formatWindow } from '../format.js';
 import { CoverageTrend, MeasureSelect, PolarityChart, RankedList, SentimentTrend } from './AnalyticsCharts.jsx';
 
@@ -130,27 +129,6 @@ function Actors({ analytics }) {
   );
 }
 
-function Territory({ analytics, total }) {
-  if (!analytics.territory) return <NoData />;
-  const counts = new Map(analytics.territory.map(({ label, count }) => [label, count]));
-  const departments = DEPARTMENTS.map(label => ({ label, count: counts.get(label) ?? 0 }))
-    .sort((a, b) => b.count - a.count);
-  const national = counts.get('Nacional') ?? 0;
-  const unknown = total - national - departments.reduce((sum, department) => sum + department.count, 0);
-
-  return (
-    <>
-      <RankedList title="Publicaciones por departamento" items={departments} denominator={total} />
-      {national > 0 && <p className="chart-note">
-        {formatNumber(national)} {national === 1 ? 'publicación de alcance nacional' : 'publicaciones de alcance nacional'}.
-      </p>}
-      {unknown > 0 && <p className="chart-note">
-        {formatNumber(unknown)} {unknown === 1 ? 'publicación' : 'publicaciones'} sin departamento identificado.
-      </p>}
-    </>
-  );
-}
-
 function Sentiment({ analytics, total }) {
   if (!analytics.sentiment) return <NoData />;
   const { counts, emotions } = analytics.sentiment;
@@ -171,47 +149,6 @@ function Sentiment({ analytics, total }) {
   );
 }
 
-function Position({ analytics, total }) {
-  const [selection, setSelection] = useState(() => analytics.positions?.find(({ counts }) => sumPolarity(counts) > 0)?.id ?? '');
-  if (!analytics.positions?.length) return <NoData />;
-  const targets = analytics.positions;
-  const target = targets.find(({ id }) => id === selection) ?? targets[0];
-  const assessed = sumPolarity(target.counts);
-  return (
-    <section className="analysis-card">
-      <MeasureSelect label="Actor, institución o decisión" value={target.id} onChange={setSelection}
-        options={targets.map(({ id, label, type }) => ({ value: id, label: label + ' · ' + type }))} />
-      <h4 className="target-heading">Posición frente a {target.label}</h4>
-      <p className="chart-note">
-        {formatNumber(assessed)} de {formatNumber(total)} publicaciones con posición evaluada para este referente.
-      </p>
-      <p className="chart-note">Se cuentan posturas explícitas del autor en columnas y editoriales.</p>
-      {assessed > 0 ? <PolarityChart counts={target.counts} stance /> : (
-        <p className="no-measure">Sin posicionamientos evaluados para la selección actual.</p>
-      )}
-    </section>
-  );
-}
-
-function Framing({ analytics, total }) {
-  const [selection, setSelection] = useState('');
-  if (!analytics.framing?.frames.length) return <NoData />;
-  const { assessed, frames } = analytics.framing;
-  const frame = frames.find(({ label }) => selection === label) ?? frames[0];
-  return (
-    <>
-      <p className="chart-note">
-        {formatNumber(assessed)} de {formatNumber(total)} publicaciones con encuadres identificados.
-        {' '}Una nota puede tener más de un encuadre.
-      </p>
-      <RankedList title="Encuadres más frecuentes" items={frames} denominator={assessed} onSelect={setSelection} />
-      <MeasureSelect label="Encuadre del análisis" value={frame.label} onChange={setSelection}
-        options={frames.map(({ label }) => ({ value: label, label }))} />
-      <RankedList title={'Temas con el encuadre «' + frame.label + '»'} items={frame.topics} accent />
-    </>
-  );
-}
-
 const dimensions = [
   { id: 'volumen', tab: 'Volumen', title: 'Volumen de cobertura', icon: BarChart3, View: Volume,
     description: 'Mide cuántas publicaciones recibe cada tema y cuándo se concentra su cobertura.' },
@@ -219,14 +156,8 @@ const dimensions = [
     description: 'Identifica los temas dominantes y los cambios en su participación en la cobertura.' },
   { id: 'actores', tab: 'Actores', title: 'Análisis de actores', icon: Network, View: Actors,
     description: 'Explora quién aparece en las noticias, con qué otros actores y en qué temas.' },
-  { id: 'territorio', tab: 'Territorio', title: 'Análisis territorial', icon: MapPin, View: Territory,
-    description: 'Consulta cómo se distribuye la cobertura según el departamento principal de los acontecimientos.' },
   { id: 'sentimiento', tab: 'Sentimiento', title: 'Análisis de sentimiento', icon: MessageCircle, View: Sentiment,
     description: 'Examina la polaridad general de las publicaciones, las emociones y cómo cambia el tono informativo.' },
-  { id: 'posicionamiento', tab: 'Posicionamiento', title: 'Análisis de posicionamiento', icon: Focus, View: Position,
-    description: 'Examina la posición que expresa cada publicación frente al referente seleccionado.' },
-  { id: 'encuadres', tab: 'Narrativas y encuadres', title: 'Análisis de narrativas y encuadres', icon: Quote, View: Framing,
-    description: 'Identifica qué aspectos destacan las publicaciones al presentar los acontecimientos.' },
 ];
 
 export function Analytics({ analytics, total, onTopic, onTerm }) {

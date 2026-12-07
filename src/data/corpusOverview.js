@@ -1,5 +1,4 @@
-import { calendarDays, emptyPolarity, sumPolarity } from './analysisPeriods.js';
-import { DEPARTMENTS } from './departments.js';
+import { calendarDays, emptyPolarity } from './analysisPeriods.js';
 
 const stopWords = new Set(
   ('ante así bajo cada como con contra cual cuando de del desde donde durante el ella ellos en entre era es esa ese esta estos fue ha hacia ' +
@@ -68,46 +67,6 @@ function summarizeActors(items, actorCatalog) {
   };
 }
 
-function summarizeRegion(items, levels) {
-  if (!levels.length) return [];
-  const [level, ...children] = levels;
-  const groups = Object.groupBy(items.filter(article => article[level]), article => article[level]);
-  return Object.entries(groups).map(([label, notes]) => ({
-    label, count: notes.length, children: summarizeRegion(notes, children),
-  })).sort(byCount);
-}
-
-function summarizePositions(items, actorCatalog) {
-  const byTarget = new Map();
-  for (const { stance } of items) {
-    for (const [id, polarity] of Object.entries(stance ?? {})) {
-      if (!byTarget.has(id)) byTarget.set(id, emptyPolarity());
-      byTarget.get(id)[polarity]++;
-    }
-  }
-  const targets = Object.entries(actorCatalog).sort(([, a], [, b]) => a.label.localeCompare(b.label, 'es'));
-  return targets.map(([id, target]) => {
-    const counts = byTarget.get(id) ?? emptyPolarity();
-    return { id, ...target, counts, count: sumPolarity(counts) };
-  });
-}
-
-function summarizeFrames(items) {
-  const byFrame = new Map();
-  for (const article of items) {
-    for (const label of new Set(article.frames ?? [])) {
-      if (!byFrame.has(label)) byFrame.set(label, []);
-      byFrame.get(label).push(article);
-    }
-  }
-  return {
-    assessed: items.filter(article => article.frames?.length).length,
-    frames: [...byFrame].map(([label, notes]) => ({
-      label, count: notes.length, topics: countTopics(notes),
-    })).sort(byCount),
-  };
-}
-
 function summarize(items, days, actorCatalog) {
   const byDay = Object.groupBy(items, article => article.publishedAt.slice(0, 10));
   const topics = countTopics(items);
@@ -126,13 +85,10 @@ function summarize(items, days, actorCatalog) {
     topics,
     terms: topTerms(items),
     actors: summarizeActors(items, actorCatalog),
-    territory: summarizeRegion(items, ['department']),
     sentiment: {
       counts: countSentiment(items),
       emotions: countGroups(Object.groupBy(items.flatMap(({ emotions }) => [...new Set(emotions ?? [])]), emotion => emotion)),
     },
-    positions: summarizePositions(items, actorCatalog),
-    framing: summarizeFrames(items),
   };
 }
 
@@ -140,7 +96,6 @@ export function getCorpusOverview({ articles, sources = [], actors = {} }, filte
   const facets = {
     sources: sortedLabels([...sources.map(source => source.name), ...articles.map(article => article.source)]),
     topics: sortedLabels(articles.map(article => article.topic)),
-    departments: DEPARTMENTS,
   };
   const dates = articles.map(article => article.publishedAt.slice(0, 10)).sort();
   const availableWindow = dates.length ? { from: dates[0], to: dates.at(-1) } : null;
@@ -153,11 +108,11 @@ export function getCorpusOverview({ articles, sources = [], actors = {} }, filte
   const selectedDays = new Set(days);
   const keywords = normalize(filters.q).split(/\s+/).filter(Boolean);
   const matches = articles.filter(article => {
-    const searchable = normalize([article.title, article.summary, article.source, article.topic, article.department].join(' '));
+    const searchable = normalize([article.title, article.summary, article.source, article.topic].join(' '));
     return selectedDays.has(article.publishedAt.slice(0, 10)) &&
       (!filters.source || article.source === filters.source) &&
       (!filters.topic || article.topic === filters.topic) &&
-      (!filters.department || article.department === filters.department) &&
+      (!filters.department || Object.hasOwn(article.departmentMentions ?? {}, filters.department)) &&
       keywords.every(word => searchable.includes(word));
   });
 
