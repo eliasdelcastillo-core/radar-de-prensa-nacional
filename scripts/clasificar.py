@@ -87,6 +87,7 @@ TOPIC_WORDS = {
 }
 
 SENTIMENT_RULES = json.loads(Path(__file__).with_name("sentimiento.json").read_text(encoding="utf-8"))
+SENTIMENT_VERSION = 2
 OPPOSITE_POLARITY = {"positive": "negative", "negative": "positive"}
 TONE_RULES = [
     (polarity, emotion, strength, pattern)
@@ -94,7 +95,21 @@ TONE_RULES = [
     for emotion, strength, pattern in SENTIMENT_RULES[polarity]
 ]
 TONE_PATTERN = re.compile(r"\b(?:" + "|".join(f"({pattern})" for _, _, _, pattern in TONE_RULES) + r")\b")
-NEGATION = re.compile(r"\b(?:no(?!\s+solo\b)|sin(?!\s+embargo\b)|nunca|jamas|tampoco)(?:\s+\w+){0,2}\s*$")
+SENTENCE_END = re.compile(r"\n+|(?<=[.!?;…])\s+")
+CONTRAST = re.compile(r"\b(?:pero|sin embargo|no obstante|aun asi|en cambio|a costa de)\b")
+CONCESSION = re.compile(r"\b(?:aunque|pese a que|a pesar de que|pese a|a pesar de)\b")
+LOCAL_SCOPE = re.compile(r"[,;:]|\b(?:y|e|mientras que)\b")
+NEGATION = re.compile(
+    r"\b(?:no(?!\s+(?:solo|obstante)\b)|sin(?!\s+(?:embargo|duda)\b)|nunca|jamas|tampoco|ningun[oa]?)"
+    r"(?:\s+[\w-]+){0,4}\s*$"
+)
+POSSIBILITY = re.compile(
+    r"\b(?:podrian?|pudieran?|habrian?|serian?|posibles?|se preven?|se esperan?|se estiman?"
+    r"|es probable que|de concretarse|de confirmarse|no se descarta|no descarta[n]?|en caso de"
+    r"|no se sabe si|se investiga si|temen? que|tal vez|quizas?|para evitar|para prevenir|para reducir|para frenar"
+    r"|buscan?|pretenden?|proyectan?|intentan?)"
+    r"(?:\s+[\w-]+){0,5}\s*$"
+)
 SUBTOPIC_RULES = {
     topic: [(label, re.compile(r"\b(?:" + pattern + r")\b")) for label, pattern in subtopics.items()]
     for topic, subtopics in SENTIMENT_RULES["subtopics"].items()
@@ -104,24 +119,63 @@ def matches(pattern, text):
     return re.search(r"\b(?:" + pattern + r")\b", text) is not None
 
 
-def assess_tone(article):
-    fields = [(normalize((article.get(field) or "").strip()), weight)
-              for field, weight in (("title", 3), ("subtitle", 2), ("text", 1))]
+def tone_clauses(text):
+    for sentence in SENTENCE_END.split(text):
+        sentence = sentence.strip()
+        if sentence.rstrip("\"'»”’)] ").endswith("?"):
+            sentence, opening_question, _ = sentence.partition("¿")
+            if not opening_question:
+                continue
+        if not sentence:
+            continue
+        contrast = CONTRAST.search(sentence)
+        if contrast:
+            yield sentence[:contrast.start()], True
+            yield sentence[contrast.end():], False
+            continue
+        concession = CONCESSION.search(sentence)
+        if not concession:
+            yield sentence, False
+            continue
+        main = sentence[:concession.start()]
+        subordinate = sentence[concession.end():]
+        if not main.strip(" ,\"“«("):
+            subordinate, _, main = subordinate.partition(",")
+        yield main, False
+        yield subordinate, True
+
+
+def score_tone(fields):
     evidence = {polarity: {} for polarity in OPPOSITE_POLARITY}
     emotions = {polarity: set() for polarity in OPPOSITE_POLARITY}
     for text, weight in fields:
-        for match in TONE_PATTERN.finditer(text):
-            rule = match.lastindex - 1
-            polarity, emotion, strength, _ = TONE_RULES[rule]
-            preceding = text[max(match.start() - 55, 0):match.start()]
-            if NEGATION.search(preceding):
-                polarity = OPPOSITE_POLARITY[polarity]
-                strength -= 1
-            elif emotion:
-                emotions[polarity].add(emotion)
-            evidence[polarity][rule] = max(evidence[polarity].get(rule, 0), weight * strength)
+        for clause, secondary in tone_clauses(text):
+            for match in TONE_PATTERN.finditer(clause):
+                rule = match.lastindex - 1
+                polarity, emotion, strength, _ = TONE_RULES[rule]
+                preceding = clause[max(match.start() - 100, 0):match.start()]
+                local = LOCAL_SCOPE.split(preceding)[-1]
+                if local.lstrip().startswith("si ") or POSSIBILITY.search(local):
+                    continue
+                if NEGATION.search(local):
+                    if polarity == "negative":
+                        continue
+                    polarity = "negative"
+                    strength -= 1
+                    emotion = None
+                if secondary:
+                    strength //= 2
+                if strength:
+                    evidence[polarity][rule] = max(evidence[polarity].get(rule, 0), weight * strength)
+                    if emotion:
+                        emotions[polarity].add(emotion)
+    return {polarity: sum(cues.values()) for polarity, cues in evidence.items()}, emotions
 
-    scores = {polarity: sum(cues.values()) for polarity, cues in evidence.items()}
+
+def assess_tone(article):
+    fields = [(normalize((article.get(field) or "").strip()), weight)
+              for field, weight in (("title", 3), ("subtitle", 2), ("text", 1))]
+    scores, emotions = score_tone(fields)
     favorite = max(scores, key=scores.get)
     margin = scores[favorite] - scores[OPPOSITE_POLARITY[favorite]]
     tone = favorite if margin >= max(2, sum(scores.values()) * 0.2) else None
@@ -140,6 +194,7 @@ def assess_tone(article):
         "emotions": sorted(emotions[tone]) if tone else [],
         "subtopic": max(subtopic_scores, key=subtopic_scores.get, default="Otros asuntos"),
         "sentimentSource": "body" if fields[2][0] else "headline",
+        "sentimentVersion": SENTIMENT_VERSION,
     }
 
 

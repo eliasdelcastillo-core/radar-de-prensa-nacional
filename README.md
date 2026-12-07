@@ -42,6 +42,8 @@ Los agregados usan las publicaciones que coinciden con los filtros globales. Los
 - **Actores.** La frecuencia cuenta una vez cada actor por publicación. Una coocurrencia cuenta una nota que menciona a los dos actores. La matriz desglosa las frecuencias por tema.
 - **Sentimiento.** Evalúa todas las publicaciones mediante señales de tono en el título, el subtítulo y el cuerpo disponible. Las proporciones incluyen las notas con polaridad positiva o negativa. El módulo muestra aparte el total con evidencia insuficiente y cuántas se evaluaron con el título y el subtítulo disponible. Cada polaridad lista los subtemas principales de sus notas. Las emociones identificadas en el texto se pueden consultar en conjunto, por polaridad o por subtema y polaridad. Cada emoción cuenta una vez por nota.
 
+El clasificador de sentimiento puntúa expresiones emocionales y resultados informados, como la recuperación de un servicio o la pérdida de empleos. La negación se interpreta dentro de la frase. Los contrastes dan prioridad a la afirmación principal, y las preguntas y los posibles desenlaces carecen de puntuación por sí solos. El umbral de polaridad exige una diferencia mínima de dos puntos y del 20 % de la puntuación combinada.
+
 ## Conectar el backend
 
 Crea `.env.local` y configura `VITE_API_BASE_URL=/api` cuando el mismo servidor atienda la web y la API. En desarrollo puede apuntar a la URL del backend, que deberá permitir el origen `http://localhost:5000` si usa otro puerto. Reinicia Vite después del cambio. Las variables `VITE_` son públicas y solo deben contener configuración del cliente.

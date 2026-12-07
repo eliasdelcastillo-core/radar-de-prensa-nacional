@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import date
 
-from clasificar import annotate, assess_tone, department_mentions
+from clasificar import SENTIMENT_VERSION, annotate, assess_tone, department_mentions
 from paginas import Page, article_from_page, date_value, public_url, url_date
 from recolectar import discover_lists, discover_wordpress_posts, projection, rss_records
 
@@ -46,7 +46,8 @@ class ArticleTest(unittest.TestCase):
         child = {"id": "n1", "url": "https://example.test/nota", "text": "Texto reservado sobre Beni", "author": "Autora",
                  "subtitle": "Vecinos de Cochabamba",
                  "department": "Tarija", "stance": {"actor": "positive"}, "frames": ["Conflicto"],
-                 "topic": "Política", "actors": ["actor"], "sentiment": "positive", "emotions": ["Optimismo"]}
+                 "topic": "Política", "actors": ["actor"], "sentiment": "positive", "emotions": ["Optimismo"],
+                 "sentimentSource": "body", "sentimentVersion": 1}
         source = {"id": "medio", "name": "Medio", "url": "https://example.test", "diagnostics": "Privado"}
         actor = {"label": "Referente", "type": "Institución", "notes": "Privadas"}
         public = projection({"schemaVersion": 1, "generatedAt": "", "sources": [source],
@@ -82,16 +83,39 @@ class ArticleTest(unittest.TestCase):
         result = assess_tone({"text": "No es alentador."})
         self.assertEqual((result["sentiment"], result["emotions"]), ("negative", []))
         self.assertIsNone(assess_tone({"text": "No hubo crisis."})["sentiment"])
+        self.assertIsNone(assess_tone({"title": "No se encontró ninguna prueba de corrupción"})["sentiment"])
+
+    def test_sentiment_considers_contrast_and_completed_outcomes(self):
+        cases = (
+            ("Aunque hay preocupación, se restableció el suministro.", "positive", []),
+            ("Se restableció el suministro, pero siguen suspendidas las salidas.", "negative", []),
+            ("El desempleo bajó en noviembre.", "positive", []),
+            ("Se reanudaron las clases después de la suspensión.", "positive", []),
+            ("La fábrica cerró y se eliminaron 120 puestos de trabajo.", "negative", []),
+            ("La explosión dejó graves daños en dos viviendas.", "negative", []),
+            ("No solo hay avances concretos, también se normalizó la atención.", "positive", []),
+            ("Los hospitales podrían sufrir escasez de alimentos.", None, []),
+            ("Si aumenta el desempleo, la comisión volverá a reunirse.", None, []),
+            ("¿Habrá un nuevo fracaso?", None, []),
+            ("Confirmaron el colapso del puente, ¿qué sigue?", "negative", []),
+            ("La población teme que se produzca escasez de alimentos.", "negative", ["Temor"]),
+        )
+        for text, sentiment, emotions in cases:
+            with self.subTest(text=text):
+                result = assess_tone({"text": text})
+                self.assertEqual((result["sentiment"], result["emotions"]), (sentiment, emotions))
 
     def test_sentiment_uses_body_and_headline_and_labels_subtopics(self):
         result = assess_tone({"topic": "Política", "title": "Informe del gabinete",
                               "text": "El Ejecutivo detalló los avances. Es alentador. Merece reconocimiento."})
         self.assertEqual(result, {"sentiment": "positive", "emotions": ["Aprecio", "Optimismo"],
-                                  "subtopic": "Gobierno y gabinete", "sentimentSource": "body"})
+                                  "subtopic": "Gobierno y gabinete", "sentimentSource": "body",
+                                  "sentimentVersion": SENTIMENT_VERSION})
         result = assess_tone({"topic": "Política", "title": "Preocupación por denuncias de corrupción",
                               "subtitle": "La Fiscalía abrió un proceso judicial"})
         self.assertEqual(result, {"sentiment": "negative", "emotions": ["Preocupación"],
-                                  "subtopic": "Justicia y corrupción", "sentimentSource": "headline"})
+                                  "subtopic": "Justicia y corrupción", "sentimentSource": "headline",
+                                  "sentimentVersion": SENTIMENT_VERSION})
 
     def test_specific_body_overrides_layout_selectors(self):
         for name in ("entry-content no-share", "qtexto pt-3", "t-content__body"):

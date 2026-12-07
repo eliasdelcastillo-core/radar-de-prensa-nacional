@@ -19,7 +19,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree
 
-from clasificar import ACTORS, annotate, assess_tone, department_mentions
+from clasificar import ACTORS, SENTIMENT_VERSION, annotate, assess_tone, department_mentions
 from paginas import BOLIVIA, Page, article_from_page, clean, date_value, host_key, public_url, url_date
 
 
@@ -449,7 +449,7 @@ def write_json(path, payload):
 
 
 def public_article(article):
-    if "sentimentSource" not in article:
+    if article.get("sentimentVersion") != SENTIMENT_VERSION:
         article = {**article, **assess_tone(article)}
     visible = ("id", "sourceId", "source", "url", "title", "publishedAt", "datePrecision",
                "topic", "actors", "sentiment", "emotions", "subtopic", "sentimentSource")
@@ -485,7 +485,7 @@ def save_run(args, start, end, all_sources, reports, received):
     if not merged:
         return 0
     for article in merged.values():
-        if "sentimentSource" not in article:
+        if article.get("sentimentVersion") != SENTIMENT_VERSION:
             article.update(assess_tone(article))
         if "departmentMentions" not in article:
             article["departmentMentions"] = department_mentions(article)
