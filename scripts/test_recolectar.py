@@ -54,7 +54,8 @@ class ArticleTest(unittest.TestCase):
         self.assertEqual(public["articles"], [{"id": "n1", "url": "https://example.test/nota",
                                                 "departmentMentions": {"Cochabamba": ["subtitle"], "Beni": ["text"]},
                                                 "topic": "Política", "actors": ["actor"],
-                                                "sentiment": "positive", "emotions": ["Optimismo"]}])
+                                                "sentiment": None, "emotions": [], "subtopic": "Otros asuntos",
+                                                "sentimentSource": "body"}])
         self.assertEqual(public["sources"], [{key: source[key] for key in ("id", "name", "url")}])
         self.assertEqual(public["actors"], {"actor": {"label": "Referente", "type": "Institución"}})
         self.assertNotIn("lastRun", public)
@@ -75,12 +76,22 @@ class ArticleTest(unittest.TestCase):
         self.assertEqual(department_mentions({"title": "Santa", "subtitle": "Cruz"}), {})
         self.assertEqual(department_mentions({"title": "Noticias sobre Pando, Montes y Saavedra"}), {})
 
-    def test_classification_requires_explicit_assessment(self):
-        self.assertIsNone(assess_tone({"text": "“Es lamentable”, dijo el dirigente."})["sentiment"])
+    def test_sentiment_scores_conflict_and_negation(self):
+        self.assertIsNone(assess_tone({"text": "El encuentro comenzó a las ocho."})["sentiment"])
         self.assertIsNone(assess_tone({"text": "Es preocupante. Es alentador."})["sentiment"])
-        self.assertIsNone(assess_tone({"text": "No es alentador."})["sentiment"])
-        self.assertEqual(assess_tone({"text": "Es alentador. Merece reconocimiento."}),
-                         {"sentiment": "positive", "emotions": ["Aprecio", "Optimismo"]})
+        result = assess_tone({"text": "No es alentador."})
+        self.assertEqual((result["sentiment"], result["emotions"]), ("negative", []))
+        self.assertIsNone(assess_tone({"text": "No hubo crisis."})["sentiment"])
+
+    def test_sentiment_uses_body_and_headline_and_labels_subtopics(self):
+        result = assess_tone({"topic": "Política", "title": "Informe del gabinete",
+                              "text": "El Ejecutivo detalló los avances. Es alentador. Merece reconocimiento."})
+        self.assertEqual(result, {"sentiment": "positive", "emotions": ["Aprecio", "Optimismo"],
+                                  "subtopic": "Gobierno y gabinete", "sentimentSource": "body"})
+        result = assess_tone({"topic": "Política", "title": "Preocupación por denuncias de corrupción",
+                              "subtitle": "La Fiscalía abrió un proceso judicial"})
+        self.assertEqual(result, {"sentiment": "negative", "emotions": ["Preocupación"],
+                                  "subtopic": "Justicia y corrupción", "sentimentSource": "headline"})
 
     def test_specific_body_overrides_layout_selectors(self):
         for name in ("entry-content no-share", "qtexto pt-3", "t-content__body"):

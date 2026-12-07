@@ -448,9 +448,18 @@ def write_json(path, payload):
             Path(file_name).unlink(missing_ok=True)
 
 
-def projection(corpus):
+def public_article(article):
+    if "sentimentSource" not in article:
+        article = {**article, **assess_tone(article)}
     visible = ("id", "sourceId", "source", "url", "title", "publishedAt", "datePrecision",
-               "topic", "actors", "sentiment", "emotions")
+               "topic", "actors", "sentiment", "emotions", "subtopic", "sentimentSource")
+    return {
+        **{key: article[key] for key in visible if key in article},
+        "departmentMentions": article["departmentMentions"] if "departmentMentions" in article else department_mentions(article),
+    }
+
+
+def projection(corpus):
     return {
         "schemaVersion": corpus["schemaVersion"],
         "generatedAt": corpus["generatedAt"],
@@ -459,13 +468,7 @@ def projection(corpus):
             actor_id: {key: actor[key] for key in ("label", "type")}
             for actor_id, actor in corpus["actors"].items()
         },
-        "articles": [
-            {
-                **{key: article[key] for key in visible if key in article},
-                "departmentMentions": article["departmentMentions"] if "departmentMentions" in article else department_mentions(article),
-            }
-            for article in corpus["articles"]
-        ],
+        "articles": [public_article(article) for article in corpus["articles"]],
     }
 
 
@@ -476,11 +479,14 @@ def save_run(args, start, end, all_sources, reports, received):
         previous = merged.get(key, {})
         improved = {field: value for field, value in article.items() if value is not None}
         updated = {**previous, **improved, "collectedAt": previous.get("collectedAt", article["collectedAt"])}
+        updated.update(assess_tone(updated))
         updated["departmentMentions"] = department_mentions(updated)
         merged[key] = updated
     if not merged:
         return 0
     for article in merged.values():
+        if "sentimentSource" not in article:
+            article.update(assess_tone(article))
         if "departmentMentions" not in article:
             article["departmentMentions"] = department_mentions(article)
     corpus = {
@@ -522,6 +528,7 @@ def main():
             parser.error("El corpus privado no contiene publicaciones en el formato esperado.")
         for article in corpus["articles"]:
             article["departmentMentions"] = department_mentions(article)
+            article.update(assess_tone(article))
         write_json(args.public_output, projection(corpus))
         print(f"{len(corpus['articles'])} publicaciones en la proyección pública")
         return 0

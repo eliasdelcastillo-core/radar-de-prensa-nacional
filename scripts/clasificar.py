@@ -86,45 +86,60 @@ TOPIC_WORDS = {
     "Coyuntura": r"paro|protesta|bloqueos?|conflicto|movilizacion|dialogo|comunicado",
 }
 
-TONE_EXPRESSIONS = {
-    "positive": {
-        "Optimismo": r"es (?:una )?buena noticia|es alentador|motivo de optimismo|un paso en la direccion correcta",
-        "Aprecio": r"merece reconocimiento|es loable|es encomiable|merece ser celebrado",
-        "Esperanza": r"abre una oportunidad|da motivos para la esperanza",
-    },
-    "negative": {
-        "Preocupación": r"es preocupante|resulta preocupante|siembra preocupacion|nos preocupa",
-        "Indignación": r"resulta inaceptable|es inaceptable|es inadmisible|merece repudio",
-        "Desaprobación": r"es lamentable|resulta lamentable|es un grave retroceso|es un fracaso|es un grave error|es vergonzoso",
-    },
+SENTIMENT_RULES = json.loads(Path(__file__).with_name("sentimiento.json").read_text(encoding="utf-8"))
+OPPOSITE_POLARITY = {"positive": "negative", "negative": "positive"}
+TONE_RULES = [
+    (polarity, emotion, strength, pattern)
+    for polarity in OPPOSITE_POLARITY
+    for emotion, strength, pattern in SENTIMENT_RULES[polarity]
+]
+TONE_PATTERN = re.compile(r"\b(?:" + "|".join(f"({pattern})" for _, _, _, pattern in TONE_RULES) + r")\b")
+NEGATION = re.compile(r"\b(?:no(?!\s+solo\b)|sin(?!\s+embargo\b)|nunca|jamas|tampoco)(?:\s+\w+){0,2}\s*$")
+SUBTOPIC_RULES = {
+    topic: [(label, re.compile(r"\b(?:" + pattern + r")\b")) for label, pattern in subtopics.items()]
+    for topic, subtopics in SENTIMENT_RULES["subtopics"].items()
 }
-
-EXPLICIT_ATTRIBUTION = re.compile(
-    r'\b(?:dijo|explico|afirmo|comento|segun|aseguro|sostuvo|manifesto|declaro|expreso|cito|senalo|anadio|agrego)\b'
-)
-QUOTED = re.compile(r'«[^»]*»|“[^”]*”|"[^"]*"|‘[^’]*’')
 
 def matches(pattern, text):
     return re.search(r"\b(?:" + pattern + r")\b", text) is not None
 
 
 def assess_tone(article):
-    body = article.get("text") or ""
-    own_voice = normalize(QUOTED.sub(" ", body))
-    sentences = [line.strip() for line in re.split(r"[.!?;\n]+", own_voice)
-                 if line.strip() and not EXPLICIT_ATTRIBUTION.search(line)]
-    signals = {polarity: set() for polarity in TONE_EXPRESSIONS}
-    for sentence in sentences:
-        for polarity, emotions in TONE_EXPRESSIONS.items():
-            for emotion, pattern in emotions.items():
-                if re.search(r"\b(?<!no )(?:%s)\b" % pattern, sentence):
-                    signals[polarity].add(emotion)
-    tones = [polarity for polarity, labeled in signals.items() if labeled]
-    tone = tones[0] if len(tones) == 1 else None
+    fields = [(normalize((article.get(field) or "").strip()), weight)
+              for field, weight in (("title", 3), ("subtitle", 2), ("text", 1))]
+    evidence = {polarity: {} for polarity in OPPOSITE_POLARITY}
+    emotions = {polarity: set() for polarity in OPPOSITE_POLARITY}
+    for text, weight in fields:
+        for match in TONE_PATTERN.finditer(text):
+            rule = match.lastindex - 1
+            polarity, emotion, strength, _ = TONE_RULES[rule]
+            preceding = text[max(match.start() - 55, 0):match.start()]
+            if NEGATION.search(preceding):
+                polarity = OPPOSITE_POLARITY[polarity]
+                strength -= 1
+            elif emotion:
+                emotions[polarity].add(emotion)
+            evidence[polarity][rule] = max(evidence[polarity].get(rule, 0), weight * strength)
 
+    scores = {polarity: sum(cues.values()) for polarity, cues in evidence.items()}
+    favorite = max(scores, key=scores.get)
+    margin = scores[favorite] - scores[OPPOSITE_POLARITY[favorite]]
+    tone = favorite if margin >= max(2, sum(scores.values()) * 0.2) else None
+
+    subtopic_scores = {}
+    for label, pattern in SUBTOPIC_RULES.get(article.get("topic"), ()):
+        clues = {}
+        for text, weight in fields:
+            for match in pattern.finditer(text):
+                clue = match.group()
+                clues[clue] = max(clues.get(clue, 0), weight)
+        if clues:
+            subtopic_scores[label] = sum(clues.values())
     return {
         "sentiment": tone,
-        "emotions": sorted(signals[tone]) if tone else [],
+        "emotions": sorted(emotions[tone]) if tone else [],
+        "subtopic": max(subtopic_scores, key=subtopic_scores.get, default="Otros asuntos"),
+        "sentimentSource": "body" if fields[2][0] else "headline",
     }
 
 
@@ -143,5 +158,5 @@ def annotate(article, section_hint):
     actors = [key for key, (_, _, pattern) in ACTORS.items() if matches(pattern, text)]
     return {
         "topic": topic, "actors": actors,
-        **assess_tone(article),
+        **assess_tone({**article, "topic": topic}),
     }

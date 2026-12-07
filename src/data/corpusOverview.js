@@ -1,4 +1,4 @@
-import { calendarDays, emptyPolarity } from './analysisPeriods.js';
+import { calendarDays, emptyPolarity, POLARITY } from './analysisPeriods.js';
 
 const stopWords = new Set(
   ('ante así bajo cada como con contra cual cuando de del desde donde durante el ella ellos en entre era es esa ese esta estos fue ha hacia ' +
@@ -39,9 +39,36 @@ function countTopics(items) {
 function countSentiment(items) {
   const counts = emptyPolarity();
   for (const { sentiment } of items) {
-    if (sentiment) counts[sentiment]++;
+    if (Object.hasOwn(counts, sentiment)) counts[sentiment]++;
   }
   return counts;
+}
+
+function countEmotions(items) {
+  return countGroups(Object.groupBy(items.flatMap(({ emotions }) => [...new Set(emotions ?? [])]), emotion => emotion));
+}
+
+function summarizeSentiment(items) {
+  const classified = items.filter(({ sentiment }) => POLARITY.includes(sentiment));
+  const byPolarity = Object.groupBy(classified, article => article.sentiment);
+  const breakdown = Object.fromEntries(POLARITY.map(polarity => {
+    const notes = byPolarity[polarity] ?? [];
+    const groups = Object.groupBy(notes, ({ topic, subtopic }) => JSON.stringify([topic, subtopic ?? 'Otros asuntos']));
+    const subtopics = Object.entries(groups).map(([key, matching]) => {
+      const [topic, label] = JSON.parse(key);
+      return {
+        id: polarity + key, label, topic, count: matching.length, emotions: countEmotions(matching),
+      };
+    }).sort(byCount);
+    return [polarity, { emotions: countEmotions(notes), subtopics }];
+  }));
+
+  return {
+    counts: countSentiment(classified),
+    emotions: countEmotions(classified),
+    headlineOnly: items.filter(({ sentimentSource }) => sentimentSource === 'headline').length,
+    breakdown,
+  };
 }
 
 function summarizeActors(items, actorCatalog) {
@@ -85,10 +112,7 @@ function summarize(items, days, actorCatalog) {
     topics,
     terms: topTerms(items),
     actors: summarizeActors(items, actorCatalog),
-    sentiment: {
-      counts: countSentiment(items),
-      emotions: countGroups(Object.groupBy(items.flatMap(({ emotions }) => [...new Set(emotions ?? [])]), emotion => emotion)),
-    },
+    sentiment: summarizeSentiment(items),
   };
 }
 

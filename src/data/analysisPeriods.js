@@ -1,11 +1,12 @@
-export const POLARITY = ['positive', 'neutral', 'negative'];
+export const POLARITY_LABELS = { positive: 'Positiva', negative: 'Negativa' };
+export const POLARITY = Object.keys(POLARITY_LABELS);
 
 export function emptyPolarity() {
-  return { positive: 0, neutral: 0, negative: 0 };
+  return { positive: 0, negative: 0 };
 }
 
 export function sumPolarity(counts) {
-  return counts.positive + counts.neutral + counts.negative;
+  return counts.positive + counts.negative;
 }
 
 const dayInMs = 86_400_000;

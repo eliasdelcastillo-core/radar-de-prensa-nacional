@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { formatDate, formatMonth, formatNumber, formatPercent, formatWindow } from '../format.js';
-import { emptyPolarity, groupPeriods, POLARITY, sumPolarity, topicCount } from '../data/analysisPeriods.js';
+import { emptyPolarity, groupPeriods, POLARITY, POLARITY_LABELS, sumPolarity, topicCount } from '../data/analysisPeriods.js';
 
 const units = [
   { value: 'day', label: 'Día' },
   { value: 'week', label: 'Semana' },
   { value: 'month', label: 'Mes' },
 ];
-
-const toneLabels = { positive: 'Positivo', neutral: 'Neutral', negative: 'Negativo' };
 
 export function MeasureSelect({ label, value, options, onChange }) {
   return (
@@ -25,11 +23,12 @@ export function MeasureSelect({ label, value, options, onChange }) {
   );
 }
 
-export function RankedList({ title, items, onSelect, accent = false }) {
+export function RankedList({ title, items, onSelect, accent = false, selectedId, children }) {
   const max = items[0]?.count || 1;
   return (
     <section className={accent ? 'analysis-card ranked-card ranked-accent' : 'analysis-card ranked-card'}>
       <h4>{title}</h4>
+      {children}
       {items.length ? (
         <ul>
           {items.map(({ id, label, type, count }) => {
@@ -42,7 +41,8 @@ export function RankedList({ title, items, onSelect, accent = false }) {
             return (
               <li key={id ?? label}>
                 {onSelect ? (
-                  <button type="button" className="ranked-label" onClick={() => onSelect(id ?? label)}>{row}</button>
+                  <button type="button" className="ranked-label" aria-pressed={selectedId === undefined ? undefined : selectedId === id}
+                    onClick={() => onSelect(id ?? label)}>{row}</button>
                 ) : <div className="ranked-label">{row}</div>}
                 <div className="ranked-track" aria-hidden="true">
                   <span style={{ width: (count / max) * 100 + '%' }} />
@@ -178,7 +178,7 @@ export function PolarityChart({ counts }) {
         return (
           <li key={polarity}>
             <div className="polarity-label">
-              <span><i className="polarity-dot" data-polarity={polarity} aria-hidden="true" />{toneLabels[polarity]}</span>
+              <span><i className="polarity-dot" data-polarity={polarity} aria-hidden="true" />{POLARITY_LABELS[polarity]}</span>
               <span>{formatNumber(count)}{total > 0 && <small>{formatPercent(share)}</small>}</span>
             </div>
             <div className="polarity-track" aria-hidden="true">
@@ -211,7 +211,7 @@ export function SentimentTrend({ daily }) {
       </figcaption>
       <ul className="chart-legend">
         {POLARITY.map(polarity => (
-          <li key={polarity}><i className="polarity-dot" data-polarity={polarity} aria-hidden="true" />{toneLabels[polarity]}</li>
+          <li key={polarity}><i className="polarity-dot" data-polarity={polarity} aria-hidden="true" />{POLARITY_LABELS[polarity]}</li>
         ))}
       </ul>
       <div className="trend-plot">
@@ -223,7 +223,7 @@ export function SentimentTrend({ daily }) {
             const total = sumPolarity(period.value);
             return (
               <div className="stacked-bar"
-                title={formatWindow(period) + ' · ' + POLARITY.map(polarity => toneLabels[polarity] + ' ' + period.value[polarity]).join(' · ')}>
+                title={formatWindow(period) + ' · ' + POLARITY.map(polarity => POLARITY_LABELS[polarity] + ' ' + period.value[polarity]).join(' · ')}>
                 {total > 0 && POLARITY.map(polarity => (
                   <span key={polarity} data-polarity={polarity} style={{ height: (period.value[polarity] / total) * 100 + '%' }} />
                 ))}
@@ -234,7 +234,7 @@ export function SentimentTrend({ daily }) {
       </div>
       <p className="chart-note">Proporción entre las publicaciones con tono clasificado en cada período.</p>
       <ChartTable series={series} columns={POLARITY.map(polarity => ({
-        label: toneLabels[polarity],
+        label: POLARITY_LABELS[polarity],
         getValue: period => formatNumber(period.value[polarity]),
       }))} />
     </figure>

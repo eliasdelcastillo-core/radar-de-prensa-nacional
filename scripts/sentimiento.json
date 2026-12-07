@@ -1,0 +1,71 @@
+{
+  "positive": [
+    ["Optimismo", 3, "alentador(?:a|es|as)?|optimismo|optimistas?|buena(?:s)? noticia(?:s)?|perspectivas? favorables?"],
+    ["Esperanza", 3, "esperanza(?:s)?|esperanzador(?:a|es|as)?|abre una oportunidad|da motivos para la esperanza"],
+    ["Alegría", 3, "alegria|jubilo|entusiasmo|celebraron|celebro|celebran|festejaron|festejo"],
+    ["Aprecio", 3, "agradecio|agradecimiento|reconocio el esfuerzo|merece reconocimiento|es loable|es encomiable|elogio|elogios"],
+    ["Alivio", 3, "alivio|aliviad[oa]s?|respiran tranquilos|supero la emergencia"],
+    ["Confianza", 3, "confia en que|expreso confianza|recupera(?:ron)? la confianza|fortalece la confianza"],
+    [null, 2, "mejoras? significativas?|mejoro significativamente|avances? concretos?|logro historico|resultado exitoso|exito|exitos[oa]s?|beneficios? comprobados?|balance favorable|solucion definitiva"],
+    [null, 2, "reduc(?:e|en|io|jeron) (?:la|el|los|las) (?:violencia|pobreza|desempleo|inflacion|contagios|delitos|muertes)|recuper(?:a|an|o|aron) (?:empleos|la normalidad)|superaron las diferencias|alcanzaron un acuerdo|levantaron el bloqueo|restablecieron el servicio"]
+  ],
+  "negative": [
+    ["Preocupación", 3, "preocupacion|preocupant(?:e|es)|preocupad[oa]s?|inquietud|alarmante|consternacion"],
+    ["Indignación", 3, "indignacion|indignad[oa]s?|inaceptable|inadmisible|repudio|vergonzos[oa]s?|escandaloso"],
+    ["Desaprobación", 3, "desaprobacion|desaprobo|condeno|condenaron|lamentable|reproche|critico duramente|acus(?:a|an|o|aron) de corrupcion"],
+    ["Tristeza", 3, "tristeza|duelo|luto|dolor por la perdida|profundo pesar|lamentaron la muerte"],
+    ["Temor", 3, "miedo|temor|temores|temen que|panico|terror"],
+    ["Frustración", 3, "frustracion|frustrad[oa]s?|decepcion|descontento|hartazgo|impotencia"],
+    [null, 2, "fracaso|retroceso|perdid(?:a|as) millonarias?|grave error|grave crisis|crisis|se agravo|se deterioro|desabastecimiento|escasez|colapso|fraude|corrupcion|sobornos?|abusos?|violaciones? de derechos|persecucion politica|denuncias? de persecucion"],
+    [null, 2, "feminicidios?|homicidios?|asesinatos?|agresiones?|ataques armados?|muertes|fallecidos?|victimas fatales|despidos?|quiebra|paralizacion|bloqueos?|enfrentamientos?|protestas? violentas?"],
+    [null, 2, "aument(?:a|an|o|aron) (?:la|el|los|las) (?:violencia|pobreza|desempleo|inflacion|contagios|delitos|muertes)|perdieron sus empleos|perdio la vida|empeor(?:a|an|o|aron)|rechaz(?:a|an|o|aron) (?:la propuesta|el acuerdo|el proyecto)|rompieron el dialogo"]
+  ],
+  "subtopics": {
+    "Política": {
+      "Gobierno y gabinete": "gabinete|ministros?|viceministros?|ejecutivo|ministerios?|autoridades de gobierno|posesion de autoridades",
+      "Elecciones y partidos": "elecciones?|comicios|candidat(?:o|a|os|as)|partidos? politic(?:o|os)|tse|tribunal supremo electoral|votacion|balotaje|campana electoral|personeria juridica",
+      "Legislación y fiscalización": "asamblea legislativa|camaras? (?:de diputados|de senadores)|diputad[oa]s?|senador(?:a|es|as)?|leyes|proyecto de ley|interpelacion|fiscalizacion|comision legislativa",
+      "Justicia y corrupción": "corrupcion|sobornos?|fiscalia|fiscal general|procesos? judiciales?|imputacion|jueces|juez|tribunal constitucional|tribunal supremo de justicia|detencion preventiva",
+      "Relaciones exteriores": "cancilleria|canciller|embajad(?:a|as|or|ores)|diplomacia|relaciones (?:bilaterales|exteriores)|cooperacion internacional|tratado internacional",
+      "Gobiernos locales y autonomías": "gobernaciones?|gobernadores?|alcald(?:ia|ias|e|es)|concejales|concejo municipal|autonomias?|municipalidades|competencias municipales",
+      "Seguridad y defensa": "fuerzas armadas|fuerza aerea|ejercito|ffaa|policia|seguridad ciudadana|defensa nacional|ataques armados?|operativos? policiales?",
+      "Políticas públicas y programas": "politicas? publicas?|programas? sociales?|subsidios?|bono social|plan nacional|reformas? estructurales?|servicios publicos",
+      "Conflictos y diálogo político": "bloqueos?|marchas?|paros?|protestas?|negociaciones?|mesa de dialogo|movilizaciones?|acuerdo politico|disputa politica"
+    },
+    "Economía": {
+      "Precios, inflación y tipo de cambio": "inflacion|precios?|dolares?|tipo de cambio|divisas|costo de vida|canasta familiar",
+      "Presupuesto, deuda e impuestos": "presupuesto|deuda|impuestos?|tributos?|deficit fiscal|gasto publico|bonos soberanos|recaudacion",
+      "Combustibles y energía": "diesel|gasolina|combustibles?|hidrocarburos|gas natural|energia electrica|subvencion|ypfb",
+      "Producción, inversión y comercio": "inversion|exportaciones?|importaciones?|industria|comercio|produccion|empresas?|productores?|mercados?",
+      "Empleo e ingresos": "salarios?|sueldos?|empleos?|desempleo|ingresos?|trabajadores?|despidos?|salario minimo"
+    },
+    "Salud": {
+      "Atención y servicios sanitarios": "hospitales?|atencion medica|cirugias?|centros? de salud|consulta medica|camas hospitalarias",
+      "Enfermedades y vigilancia sanitaria": "brotes?|epidemias?|contagios?|dengue|covid|sarampion|enfermedades?|fallecidos?",
+      "Vacunación y prevención": "vacunas?|vacunacion|inmunizacion|prevencion|campana sanitaria",
+      "Medicamentos y recursos": "medicamentos?|insumos|farmacias?|equipamiento|oxigeno medicinal|presupuesto de salud"
+    },
+    "Internacional": {
+      "Conflictos armados y seguridad": "conflicto armado|guerras?|ofensiva|bombardeos?|ataques?|militares|cese(?: del| al) fuego",
+      "Diplomacia y cooperación": "pactos?|acuerdos?|cumbres?|diplomacia|embajad(?:a|as|or|ores)|onu|sanciones|relaciones bilaterales",
+      "Elecciones y gobiernos": "elecciones?|comicios|votacion|gobiernos?|presidentes?|primer ministro|campana electoral",
+      "Migración y crisis humanitarias": "migracion|migrantes?|refugiados?|fronteras?|crisis humanitaria|desplazados?|asilo",
+      "Economía global": "aranceles|mercados?|comercio internacional|inflacion|economia mundial|exportaciones?|importaciones?"
+    },
+    "Sociedad": {
+      "Educación": "escuelas?|colegios?|universidades?|estudiantes?|educacion|becas?|docentes?|maestros?",
+      "Seguridad y violencia": "delitos?|robos?|feminicidios?|agresiones?|policia|homicidios?|violencia|accidentes?",
+      "Servicios, vivienda y obras": "acceso al agua|agua potable|alcantarillado|viviendas?|vecinos?|obras publicas|servicios basicos|barrios?",
+      "Derechos e inclusión": "derechos humanos|discriminacion|pueblos indigenas|inclusion|discapacidad|igualdad|genero",
+      "Medio ambiente y emergencias": "incendios?|inundaciones?|crecidas?|sequias?|contaminacion|pronostico|medio ambiente|rescate",
+      "Cultura y comunidad": "cultura|festival(?:es)?|patrimonio|musica|comunidades?|fiestas?|artistas?|exposicion"
+    },
+    "Coyuntura": {
+      "Protestas y movilizaciones": "protestas?|marchas?|paros?|bloqueos?|movilizaciones?|manifestantes?",
+      "Diálogo y acuerdos": "acuerdos?|dialogo|negociaciones?|reuniones?|mesa de trabajo|compromisos?",
+      "Transporte y abastecimiento": "transporte|carreteras?|rutas?|abastecimiento|combustibles?|terminales?|pasajes?",
+      "Gestión pública y anuncios": "comunicados?|autoridades?|medidas?|decretos?|anuncios?|ministerios?|planes?",
+      "Emergencias y contingencias": "emergencias?|alertas?|inundaciones?|incendios?|desastres?|rescates?|evacuaciones?"
+    }
+  }
+}

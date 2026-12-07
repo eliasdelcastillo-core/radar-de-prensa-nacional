@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { BarChart3, ChartNoAxesCombined, Compass, MessageCircle, Network } from 'lucide-react';
-import { compareTopics, sumPolarity } from '../data/analysisPeriods.js';
+import { compareTopics, POLARITY, POLARITY_LABELS, sumPolarity } from '../data/analysisPeriods.js';
 import { formatNumber, formatPointChange, formatWindow } from '../format.js';
 import { CoverageTrend, MeasureSelect, PolarityChart, RankedList, SentimentTrend } from './AnalyticsCharts.jsx';
 
@@ -130,20 +130,47 @@ function Actors({ analytics }) {
 }
 
 function Sentiment({ analytics, total }) {
+  const [selection, setSelection] = useState('');
   if (!analytics.sentiment) return <NoData />;
-  const { counts, emotions } = analytics.sentiment;
+  const { counts, emotions, breakdown = {}, headlineOnly = 0 } = analytics.sentiment;
   const classified = sumPolarity(counts);
+  const views = [{ value: '', label: 'Todas las polaridades', emotions, count: classified }];
+  for (const polarity of POLARITY) {
+    const group = breakdown[polarity];
+    if (!group) continue;
+    const label = POLARITY_LABELS[polarity];
+    views.push({ value: polarity, label: `${label} · Todos los subtemas`, emotions: group.emotions, count: counts[polarity] });
+    for (const subtopic of group.subtopics) {
+      views.push({ value: subtopic.id, label: `${label} · ${subtopic.topic} · ${subtopic.label}`,
+        emotions: subtopic.emotions, count: subtopic.count });
+    }
+  }
+  const current = views.find(({ value }) => value === selection) ?? views[0];
   return (
     <>
-      <div className="analysis-grid">
-        <section className="analysis-card">
-          <h4>Polaridad del texto</h4>
-          <p className="chart-note">{formatNumber(classified)} de {formatNumber(total)} publicaciones con tono clasificado.</p>
-          <p className="chart-note">La clasificación automática requiere expresiones valorativas explícitas.</p>
-          <PolarityChart counts={counts} />
-        </section>
-        <RankedList title="Emociones predominantes" items={emotions} accent />
+      <section className="analysis-card">
+        <h4>Polaridad del texto</h4>
+        <p className="chart-note">{formatNumber(classified)} de {formatNumber(total)} publicaciones entran en el porcentaje.</p>
+        <p className="chart-note"><strong>{formatNumber(total - classified)}</strong> con evidencia insuficiente, fuera del porcentaje.</p>
+        {headlineOnly > 0 && <p className="chart-note">
+          {formatNumber(headlineOnly)} publicaciones se evaluaron con el título y el subtítulo disponible.
+        </p>}
+        <PolarityChart counts={counts} />
+      </section>
+      <div className="analysis-grid sentiment-subtopics">
+        {POLARITY.map(polarity => (
+          <div key={polarity} className={`subtopics-${polarity}`}>
+            <RankedList title={`Subtemas de polaridad ${POLARITY_LABELS[polarity].toLowerCase()}`}
+              items={(breakdown[polarity]?.subtopics ?? []).map(subtopic => ({
+                ...subtopic, type: analytics.topicCount > 1 ? subtopic.topic : undefined,
+              }))} selectedId={current.value} onSelect={setSelection} />
+          </div>
+        ))}
       </div>
+      <RankedList title="Emociones predominantes" items={current.emotions} accent>
+        <MeasureSelect label="Consultar emociones por polaridad o subtema" value={current.value} options={views} onChange={setSelection} />
+        <p className="chart-note" role="status">{formatNumber(current.count)} {current.count === 1 ? 'publicación' : 'publicaciones'} en esta selección.</p>
+      </RankedList>
       <SentimentTrend daily={analytics.daily} />
     </>
   );
@@ -157,7 +184,7 @@ const dimensions = [
   { id: 'actores', tab: 'Actores', title: 'Análisis de actores', icon: Network, View: Actors,
     description: 'Explora quién aparece en las noticias, con qué otros actores y en qué temas.' },
   { id: 'sentimiento', tab: 'Sentimiento', title: 'Análisis de sentimiento', icon: MessageCircle, View: Sentiment,
-    description: 'Examina la polaridad general de las publicaciones, las emociones y cómo cambia el tono informativo.' },
+    description: 'Consulta la polaridad del texto y selecciona un subtema para ver sus emociones predominantes.' },
 ];
 
 export function Analytics({ analytics, total, onTopic, onTerm }) {
