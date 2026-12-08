@@ -87,7 +87,7 @@ TOPIC_WORDS = {
 }
 
 SENTIMENT_RULES = json.loads(Path(__file__).with_name("sentimiento.json").read_text(encoding="utf-8"))
-SENTIMENT_VERSION = 2
+SENTIMENT_VERSION = 3
 OPPOSITE_POLARITY = {"positive": "negative", "negative": "positive"}
 TONE_RULES = [
     (polarity, emotion, strength, pattern)
@@ -99,12 +99,16 @@ SENTENCE_END = re.compile(r"\n+|(?<=[.!?;…])\s+")
 CONTRAST = re.compile(r"\b(?:pero|sin embargo|no obstante|aun asi|en cambio|a costa de)\b")
 CONCESSION = re.compile(r"\b(?:aunque|pese a que|a pesar de que|pese a|a pesar de)\b")
 LOCAL_SCOPE = re.compile(r"[,;:]|\b(?:y|e|mientras que)\b")
+NAME_BEFORE_EMOTION = re.compile(
+    r"\b(?:peregrinacion|marcha|fundacion|programa|proyecto|campana|barrio|hospital|colegio)"
+    r"(?:\s+(?:de|por))?\s+(?:la\s+)?[\"“«]?\s*$"
+)
 NEGATION = re.compile(
     r"\b(?:no(?!\s+(?:solo|obstante)\b)|sin(?!\s+(?:embargo|duda)\b)|nunca|jamas|tampoco|ningun[oa]?)"
     r"(?:\s+[\w-]+){0,4}\s*$"
 )
 POSSIBILITY = re.compile(
-    r"\b(?:podrian?|pudieran?|habrian?|serian?|posibles?|se preven?|se esperan?|se estiman?"
+    r"\b(?:podrian?|pudieran?|habrian?|serian?|posibles?|presuntamente|supuestamente|se preven?|se esperan?|se estiman?"
     r"|es probable que|de concretarse|de confirmarse|no se descarta|no descarta[n]?|en caso de"
     r"|no se sabe si|se investiga si|temen? que|tal vez|quizas?|para evitar|para prevenir|para reducir|para frenar"
     r"|buscan?|pretenden?|proyectan?|intentan?)"
@@ -120,7 +124,8 @@ def matches(pattern, text):
 
 
 def tone_clauses(text):
-    for sentence in SENTENCE_END.split(text):
+    for index, sentence in enumerate(SENTENCE_END.split(text)):
+        opening = index < 2
         sentence = sentence.strip()
         if sentence.rstrip("\"'»”’)] ").endswith("?"):
             sentence, opening_question, _ = sentence.partition("¿")
@@ -130,32 +135,34 @@ def tone_clauses(text):
             continue
         contrast = CONTRAST.search(sentence)
         if contrast:
-            yield sentence[:contrast.start()], True
-            yield sentence[contrast.end():], False
+            yield sentence[:contrast.start()], True, opening
+            yield sentence[contrast.end():], False, opening
             continue
         concession = CONCESSION.search(sentence)
         if not concession:
-            yield sentence, False
+            yield sentence, False, opening
             continue
         main = sentence[:concession.start()]
         subordinate = sentence[concession.end():]
         if not main.strip(" ,\"“«("):
             subordinate, _, main = subordinate.partition(",")
-        yield main, False
-        yield subordinate, True
+        yield main, False, opening
+        yield subordinate, True, opening
 
 
 def score_tone(fields):
     evidence = {polarity: {} for polarity in OPPOSITE_POLARITY}
     emotions = {polarity: set() for polarity in OPPOSITE_POLARITY}
     for text, weight in fields:
-        for clause, secondary in tone_clauses(text):
+        for clause, secondary, opening in tone_clauses(text):
             for match in TONE_PATTERN.finditer(clause):
                 rule = match.lastindex - 1
                 polarity, emotion, strength, _ = TONE_RULES[rule]
                 preceding = clause[max(match.start() - 100, 0):match.start()]
                 local = LOCAL_SCOPE.split(preceding)[-1]
                 if local.lstrip().startswith("si ") or POSSIBILITY.search(local):
+                    continue
+                if match.group() in {"esperanza", "alegria", "optimismo"} and NAME_BEFORE_EMOTION.search(local):
                     continue
                 if NEGATION.search(local):
                     if polarity == "negative":
@@ -166,7 +173,9 @@ def score_tone(fields):
                 if secondary:
                     strength //= 2
                 if strength:
-                    evidence[polarity][rule] = max(evidence[polarity].get(rule, 0), weight * strength)
+                    # Only strong, direct cues in the body lead get the same weight as the subtitle.
+                    cue_weight = 2 if weight == 1 and opening and strength >= 3 else weight
+                    evidence[polarity][rule] = max(evidence[polarity].get(rule, 0), cue_weight * strength)
                     if emotion:
                         emotions[polarity].add(emotion)
     return {polarity: sum(cues.values()) for polarity, cues in evidence.items()}, emotions

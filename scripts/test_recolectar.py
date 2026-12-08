@@ -105,6 +105,31 @@ class ArticleTest(unittest.TestCase):
                 result = assess_tone({"text": text})
                 self.assertEqual((result["sentiment"], result["emotions"]), (sentiment, emotions))
 
+    def test_sentiment_recognizes_reported_harm_valuations_and_risk(self):
+        cases = (
+            ("La niña lucha por su vida y continúa en estado crítico.", "negative", []),
+            ("Los vecinos recogieron las garrafas y destacaron su solidaridad.", "positive", ["Aprecio"]),
+            ("El árbitro dejó de ser imparcial.", "negative", ["Desaprobación"]),
+            ("La economía resiste, pero sigue en riesgo.", "negative", []),
+            ("La división amenaza con tensar la cumbre.", "negative", []),
+            ("El torneo se definirá en el próximo duelo.", None, []),
+            ("Se declaró duelo nacional.", "negative", ["Tristeza"]),
+            ("La peregrinación de la Esperanza partió a las seis.", None, []),
+            ("La nota indica que una persona presuntamente fue agredida.", None, []),
+            ("Si las próximas pruebas tienen éxito, el prototipo podría durar más.", None, []),
+        )
+        for text, sentiment, emotions in cases:
+            with self.subTest(text=text):
+                result = assess_tone({"text": text})
+                self.assertEqual((result["sentiment"], result["emotions"]), (sentiment, emotions))
+
+    def test_sentiment_prioritizes_the_main_event_in_the_body_lead(self):
+        result = assess_tone({"title": "Informe sobre el incidente", "text": (
+            "Un vecino falleció durante el traslado. El municipio informó del hecho. "
+            "Para la familia cada nuevo aporte representa un alivio."
+        )})
+        self.assertEqual((result["sentiment"], result["emotions"]), ("negative", []))
+
     def test_sentiment_uses_body_and_headline_and_labels_subtopics(self):
         result = assess_tone({"topic": "Política", "title": "Informe del gabinete",
                               "text": "El Ejecutivo detalló los avances. Es alentador. Merece reconocimiento."})
