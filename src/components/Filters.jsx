@@ -82,10 +82,10 @@ export function Filters({ filters, facets, onChange, onPeriodChange, onClear }) 
       </div>
       <div className="filter-grid">
         <label className="field search-field">
-          <span>Buscar noticias</span>
+          <span>Buscar en titulares</span>
           <span className="search-control">
             <Search size={17} aria-hidden="true" />
-            <input type="search" placeholder="Ej. agua, energía o transporte" value={filters.q}
+            <input type="search" placeholder="Ej. energía o transporte" value={filters.q}
               onChange={event => onChange('q', event.target.value)} />
           </span>
         </label>

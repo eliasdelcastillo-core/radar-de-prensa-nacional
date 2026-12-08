@@ -2,7 +2,8 @@ import json
 import unittest
 from datetime import date
 
-from clasificar import SENTIMENT_VERSION, annotate, assess_tone, department_mentions
+from adjetivos import article_adjectives
+from clasificar import SENTIMENT_VERSION, agenda_subtopics, annotate, assess_tone, department_mentions
 from paginas import Page, article_from_page, date_value, public_url, url_date
 from recolectar import discover_lists, discover_wordpress_posts, projection, rss_records
 
@@ -56,7 +57,8 @@ class ArticleTest(unittest.TestCase):
                                                 "departmentMentions": {"Cochabamba": ["subtitle"], "Beni": ["text"]},
                                                 "topic": "Política", "actors": ["actor"],
                                                 "sentiment": None, "emotions": [], "subtopic": "Otros asuntos",
-                                                "sentimentSource": "body"}])
+                                                "sentimentSource": "body", "adjectives": ["reservado"],
+                                                "subtopics": ["Otros asuntos"]}])
         self.assertEqual(public["sources"], [{key: source[key] for key in ("id", "name", "url")}])
         self.assertEqual(public["actors"], {"actor": {"label": "Referente", "type": "Institución"}})
         self.assertNotIn("lastRun", public)
@@ -76,6 +78,22 @@ class ArticleTest(unittest.TestCase):
         self.assertEqual(department_mentions(article), {"La Paz": ["text"]})
         self.assertEqual(department_mentions({"title": "Santa", "subtitle": "Cruz"}), {})
         self.assertEqual(department_mentions({"title": "Noticias sobre Pando, Montes y Saavedra"}), {})
+
+    def test_agenda_subtopics_include_all_supported_labels(self):
+        article = {"topic": "Economía", "title": "Sube el precio del diésel",
+                   "subtitle": "Empresas e industrias evalúan la inversión",
+                   "text": "El diésel subió y hubo menciones aisladas al presupuesto."}
+        self.assertEqual(agenda_subtopics(article), ["Precios, inflación y tipo de cambio",
+                         "Combustibles y energía", "Producción, inversión y comercio"])
+        self.assertEqual(agenda_subtopics({"topic": "Salud", "title": "Una entrevista"}), ["Otros asuntos"])
+
+    def test_adjectives_from_each_field_with_context_and_inflection(self):
+        article = {"title": "Cochabamba reporta daños graves",
+                   "subtitle": "Las familias vulnerables piden ayuda urgente",
+                   "text": "El gobierno municipal prepara una solución urgente. Muchas calles quedaron inundadas."}
+        self.assertTrue({"grave", "vulnerable", "urgente", "inundado"}.issubset(article_adjectives(article)))
+        self.assertTrue({"municipal", "cochabamba", "mucho", "calle"}.isdisjoint(article_adjectives(article)))
+        self.assertNotIn("bajo", article_adjectives({"title": "Bajo la lluvia bajó el precio"}))
 
     def test_sentiment_scores_conflict_and_negation(self):
         self.assertIsNone(assess_tone({"text": "El encuentro comenzó a las ocho."})["sentiment"])

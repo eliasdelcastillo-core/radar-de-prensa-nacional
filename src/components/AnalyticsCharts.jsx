@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { formatDate, formatMonth, formatNumber, formatPercent, formatWindow } from '../format.js';
-import { emptyPolarity, groupPeriods, POLARITY, POLARITY_LABELS, sumPolarity, topicCount } from '../data/analysisPeriods.js';
+import { coveragePeriods, emptyPolarity, groupPeriods, POLARITY, POLARITY_LABELS, sumPolarity } from '../data/analysisPeriods.js';
 
 const units = [
   { value: 'day', label: 'Día' },
@@ -23,14 +23,14 @@ export function MeasureSelect({ label, value, options, onChange }) {
   );
 }
 
-export function RankedList({ title, items, onSelect, accent = false, selectedId, children }) {
+export function RankedList({ title, items, onSelect, accent = false, selectedId, scrollLabel, children }) {
   const max = items[0]?.count || 1;
   return (
     <section className={accent ? 'analysis-card ranked-card ranked-accent' : 'analysis-card ranked-card'}>
       <h4>{title}</h4>
       {children}
       {items.length ? (
-        <ul>
+        <ul tabIndex={scrollLabel ? 0 : undefined} aria-label={scrollLabel}>
           {items.map(({ id, label, type, count }) => {
             const row = (
               <>
@@ -56,10 +56,11 @@ export function RankedList({ title, items, onSelect, accent = false, selectedId,
   );
 }
 
-function Units({ unit, onChange }) {
+function Units({ unit, onChange, comparison = false }) {
+  const options = comparison ? [...units, { value: 'comparison', label: 'Cambios en la agenda' }] : units;
   return (
     <div className="period-switch" role="group" aria-label="Agrupar por">
-      {units.map(({ value, label }) => (
+      {options.map(({ value, label }) => (
         <button type="button" key={value} aria-pressed={unit === value} onClick={() => onChange(value)}>{label}</button>
       ))}
     </div>
@@ -113,55 +114,138 @@ function ChartTable({ series, columns }) {
   );
 }
 
-export function CoverageTrend({ daily, topics, thematic = false }) {
-  const [unit, setUnit] = useState(thematic ? 'week' : 'day');
-  const [selection, setSelection] = useState('');
-  const topic = topics.some(({ label }) => label === selection) ? selection : thematic ? topics[0]?.label ?? '' : '';
-  const hasTopicSeries = daily.length > 0 && daily.every(day => day.topics);
-  if (thematic && !hasTopicSeries) return null;
+const topicColors = {
+  Política: '#254d83', Economía: '#aa4820', Coyuntura: '#764e9e',
+  Sociedad: '#18745e', Salud: '#a73963', Internacional: '#746419',
+};
+const totalColor = '#173150';
+const plotHeight = 180;
 
-  const series = groupPeriods(daily, unit, days => days.reduce((sum, day) => sum +
-    (topic && hasTopicSeries ? topicCount(day, topic) : day.count), 0));
-  const peak = series.reduce((highest, period) => Math.max(highest, period.value), 0);
-  const peakPeriods = series.filter(period => peak > 0 && period.value === peak);
-  const tick = Math.max(1, Math.ceil(peak / 4));
-  const max = tick * 4;
+function CoverageLines({ series, lines, unit, tick, formatValue }) {
+  const [activePeriod, setActivePeriod] = useState('');
+  const active = series.findIndex(({ key }) => key === activePeriod);
+  const selected = active >= 0 ? active : series.length - 1;
+  const last = series.length - 1;
+  const labelStep = Math.max(1, Math.ceil(last / 5));
+  const x = index => last ? 3 + 594 * index / last : 300;
+  const y = value => plotHeight * (1 - value / (4 * tick));
+  const ticks = [4, 3, 2, 1, 0].map(step => step * tick);
+
+  function inspect(event) {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    const offset = (event.clientX - left) / width;
+    const index = Math.max(0, Math.min(last, Math.round(offset * last)));
+    setActivePeriod(series[index].key);
+  }
+
+  return (
+    <>
+      <div className="trend-plot line-plot">
+        <div className="trend-axis" aria-hidden="true">
+          {ticks.map(value => <span key={value}>{formatValue(value)}</span>)}
+        </div>
+        <div className="chart-scroll" tabIndex={0} role="region" aria-label="Gráfico de líneas">
+          <div className="line-canvas" style={{ '--line-width': Math.max(275, series.length * 8) + 'px' }}>
+            <svg viewBox={`0 0 600 ${plotHeight}`} preserveAspectRatio="none" aria-hidden="true"
+              onPointerMove={inspect} onClick={inspect}>
+              {ticks.map(value => <line key={value} x1={0} x2={600} y1={y(value)} y2={y(value)} className="line-grid" />)}
+              <line x1={x(selected)} x2={x(selected)} y1={0} y2={plotHeight} className="line-guide" />
+              {lines.map(({ label, color, values }) => (
+                <g key={label} style={{ color }}>
+                  <path className="coverage-line" d={values.map((value, index) => value === null ? '' :
+                    (index === 0 || values[index - 1] === null ? 'M' : 'L') + x(index) + ' ' + y(value)).join(' ')} />
+                  {values.map((value, index) => {
+                    if (value === null || (index !== selected && series.length > 32 &&
+                        ![values[index - 1], values[index + 1]].includes(null))) return null;
+                    return <line key={series[index].key} className="coverage-point" x1={x(index)} x2={x(index)}
+                      y1={y(value)} y2={y(value)} strokeWidth={index === selected ? 7 : 4} />;
+                  })}
+                </g>
+              ))}
+            </svg>
+            <div className="line-dates" aria-hidden="true">
+              {series.map((period, index) => {
+                if (index !== 0 && index !== last && (index % labelStep || index + labelStep > last)) return null;
+                const anchor = !last ? 'center' : index === 0 ? 'start' : index === last ? 'end' : 'center';
+                return <span key={period.key} data-anchor={anchor} style={{ left: x(index) / 6 + '%' }}>
+                  {unit === 'month' ? formatMonth(period.key) : formatDate(period.from)}
+                </span>;
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="line-readout">
+        <MeasureSelect label="Consultar período" value={series[selected].key} onChange={setActivePeriod}
+          options={series.map(period => ({ value: period.key, label: formatWindow(period) }))} />
+        <ul className="chart-legend">
+          {lines.map(({ label, color, values }) => <li key={label}>
+            <i className="line-key" style={{ backgroundColor: color }} aria-hidden="true" />
+            {label} <strong>{values[selected] === null ? '—' : formatValue(values[selected])}</strong>
+          </li>)}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+export function CoverageTrend({ daily, topics: availableTopics, thematic = false }) {
+  const [grouping, setGrouping] = useState(thematic ? 'comparison' : 'day');
+  const [selection, setSelection] = useState('all');
+  const [measure, setMeasure] = useState('count');
+  const hasTopicCounts = daily.length > 0 && daily.every(day => day.topics);
+  const topics = hasTopicCounts ? availableTopics : [];
+  const comparison = thematic && hasTopicCounts && daily.length >= 2;
+  const unit = grouping === 'comparison' && !comparison ? 'day' : grouping;
+  const topicOptions = [
+    { value: 'all', label: 'Comparar todos los temas' },
+    { value: 'total', label: 'Total de publicaciones' },
+    ...topics.map(({ label }) => ({ value: label, label })),
+  ];
+  const view = topicOptions.some(({ value }) => value === selection) ? selection : 'all';
+  const total = view === 'total' || !topics.length;
+  const percentage = thematic && measure === 'share' && !total;
+  const formatValue = percentage ? formatPercent : formatNumber;
+  const series = coveragePeriods(daily, topics, unit);
+  const lines = (total ? [{ label: 'Total', color: totalColor }] : topics
+    .filter(({ label }) => view === 'all' || view === label)
+    .map(({ label }) => ({ label, color: topicColors[label] ?? totalColor })))
+    .map(line => {
+      function getValue({ value }) {
+        const count = total ? value.total : value.topics[line.label];
+        if (!percentage) return count;
+        return value.total ? count / value.total : null;
+      }
+      return { ...line, values: series.map(getValue), getValue };
+    });
+  const peak = Math.max(0, ...lines.map(({ values }) => values.reduce((highest, value) => Math.max(highest, value ?? 0), 0)));
+  const tick = percentage
+    ? [0.01, 0.025, 0.05, 0.1, 0.15, 0.2, 0.25].find(step => 4 * step >= peak)
+    : Math.max(1, Math.ceil(peak / 4));
   const title = thematic ? 'Evolución temática' : 'Evolución de la cobertura informativa';
-  const topicOptions = topics.map(({ label }) => ({ value: label, label }));
-  if (!thematic) topicOptions.unshift({ value: '', label: 'Todos los temas' });
-
   return (
     <figure className="analysis-card trend-card">
       <figcaption className="chart-heading">
         <h4>{title}</h4>
-        <Units unit={unit} onChange={setUnit} />
+        <Units unit={unit} onChange={setGrouping} comparison={comparison} />
       </figcaption>
-      {hasTopicSeries && topics.length > 0 && (
-        <MeasureSelect label="Tema del gráfico" options={topicOptions} value={topic} onChange={setSelection} />
-      )}
+      <div className="chart-controls">
+        {topics.length > 0 && <MeasureSelect label="Tema del gráfico" options={topicOptions} value={view} onChange={setSelection} />}
+        {thematic && !total && <MeasureSelect label="Medida" value={measure} onChange={setMeasure} options={[
+          { value: 'count', label: 'Publicaciones' }, { value: 'share', label: 'Participación (%)' },
+        ]} />}
+      </div>
+      <p className="chart-note">
+        {percentage ? 'Porcentaje de publicaciones del período' : 'Publicaciones por período'}
+        {unit === 'comparison' && ' · Mismas fechas que en Cambios en la agenda'}
+      </p>
       {series.length > 0 ? (
         <>
-          <div className="trend-plot">
-            <div className="trend-axis" aria-hidden="true">
-              {[max, tick * 3, tick * 2, tick, 0].map(value => <span key={value}>{formatNumber(value)}</span>)}
-            </div>
-            <ChartColumns series={series} unit={unit} label={title}>
-              {period => (
-                <span className={period.value === peak && peak > 0 ? 'trend-bar peak' : 'trend-bar'}
-                  title={formatWindow(period) + ' · ' + formatNumber(period.value) + ' publicaciones'}
-                  style={{ height: (period.value / max) * 100 + '%' }} />
-              )}
-            </ChartColumns>
-          </div>
-          {peakPeriods.length > 0 && (
-            <p className="chart-insight">
-              <strong>Máximo de {formatNumber(peak)} {peak === 1 ? 'publicación' : 'publicaciones'}</strong>
-              {' · '}{formatWindow(peakPeriods[0])}
-              {peakPeriods.length > 1 && (' y ' + (peakPeriods.length - 1) + (peakPeriods.length === 2 ? ' período más' : ' períodos más'))}
-            </p>
-          )}
+          <CoverageLines series={series} lines={lines} unit={unit} tick={tick} formatValue={formatValue} />
           {!peak && <p className="no-measure">Sin publicaciones en el período seleccionado.</p>}
-          <ChartTable series={series} columns={[{ label: 'Publicaciones', getValue: period => formatNumber(period.value) }]} />
+          <ChartTable series={series} columns={lines.map(({ label, getValue }) => ({
+            label, getValue: period => getValue(period) === null ? '—' : formatValue(getValue(period)),
+          }))} />
         </>
       ) : <p className="no-measure">No hay fechas para graficar.</p>}
     </figure>

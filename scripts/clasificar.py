@@ -119,6 +119,42 @@ SUBTOPIC_RULES = {
     for topic, subtopics in SENTIMENT_RULES["subtopics"].items()
 }
 
+AGENDA_EXTRA = {
+    "Coyuntura": {
+        "Justicia, corrupción y seguridad": r"corrupcion|detencion preventiva|extradicion|fiscalia|allanamientos?|detenid[oa]s?",
+        "Economía y costo de vida": r"dolarizacion|inflacion|costo de vida|tasas? de interes|sostenibilidad fiscal|tipo de cambio",
+        "Emergencias y contingencias": r"senamhi|nevadas?|granizadas?|desbordes?|alerta meteorologica",
+    },
+    "Economía": {
+        "Banca y crédito": r"entidades financieras|tasas? de interes|prestamos?|microcreditos?|creditos?|asfi|sistema bancario",
+        "Minería y recursos naturales": r"mineri[ao]s?|cooperativas mineras|oro ilegal|comibol|recursos naturales|litio",
+    },
+    "Internacional": {
+        "Economía global": r"desempleo|mercosur|crisis bancaria|petroleo|commodities|fondos de inversion",
+        "Conflictos armados y seguridad": r"arsenal nuclear|material nuclear|submarino nuclear|armas nucleares|narcotrafico",
+        "Desastres y clima": r"terremotos?|sismos?|tormentas?|huracanes?|inundaciones?|incendios forestales|fenomeno de el nino",
+    },
+    "Salud": {
+        "Atención y servicios sanitarios": r"hospital\w*|pacientes?|cardiolog\w+|marcapasos|consultorios?|enfermer[oa]s?",
+        "Enfermedades y vigilancia sanitaria": r"diabetes|cancer|cancerigen[oa]s?|vih|infecciones de transmision sexual|infecciones sexuales",
+        "Vacunación y prevención": r"prevenir|chequeos? medicos?|pruebas rapidas|deteccion temprana",
+        "Salud mental": r"salud mental|apoyo psicologico|depresion|ansiedad|atencion psicologica",
+    },
+    "Sociedad": {
+        "Medio ambiente y emergencias": r"senamhi|falta de lluvias|desbordes?|lagunas? secas?|emisiones de metano|plantas? solares?",
+        "Derechos e inclusión": r"matrimonios? infantiles?|estado de excepcion|comites? civicos?|libertad de prensa",
+        "Transporte y movilidad": r"terminal(?:es)? de buses|transporte (?:publico|interprovincial|interdepartamental)|tarifas? de transporte|pasajes?|choferes?",
+        "Salud y bienestar": r"salud mental|eutanasia|atencion medica|centros? de salud|alimentacion saludable",
+        "Gestión local y participación ciudadana": r"gobernaciones?|alcald(?:ia|ias|e|es)|concejos? municipales|derechos reales|control social",
+    },
+}
+AGENDA_RULES = {
+    topic: [(label, re.compile(r"\b(?:" + "|".join(
+        pattern for pattern in (subtopics.get(label), AGENDA_EXTRA.get(topic, {}).get(label)) if pattern
+    ) + r")\b")) for label in dict.fromkeys((*subtopics, *AGENDA_EXTRA.get(topic, {})))]
+    for topic, subtopics in SENTIMENT_RULES["subtopics"].items()
+}
+
 def matches(pattern, text):
     return re.search(r"\b(?:" + pattern + r")\b", text) is not None
 
@@ -181,23 +217,39 @@ def score_tone(fields):
     return {polarity: sum(cues.values()) for polarity, cues in evidence.items()}, emotions
 
 
-def assess_tone(article):
-    fields = [(normalize((article.get(field) or "").strip()), weight)
-              for field, weight in (("title", 3), ("subtitle", 2), ("text", 1))]
-    scores, emotions = score_tone(fields)
-    favorite = max(scores, key=scores.get)
-    margin = scores[favorite] - scores[OPPOSITE_POLARITY[favorite]]
-    tone = favorite if margin >= max(2, sum(scores.values()) * 0.2) else None
-
-    subtopic_scores = {}
-    for label, pattern in SUBTOPIC_RULES.get(article.get("topic"), ()):
+def subtopic_evidence(patterns, fields):
+    evidence = {}
+    for label, pattern in patterns:
         clues = {}
         for text, weight in fields:
             for match in pattern.finditer(text):
                 clue = match.group()
                 clues[clue] = max(clues.get(clue, 0), weight)
         if clues:
-            subtopic_scores[label] = sum(clues.values())
+            evidence[label] = clues
+    return evidence
+
+
+def analysis_fields(article):
+    return [(normalize((article.get(field) or "").strip()), weight)
+            for field, weight in (("title", 3), ("subtitle", 2), ("text", 1))]
+
+
+def agenda_subtopics(article):
+    evidence = subtopic_evidence(AGENDA_RULES.get(article.get("topic"), ()), analysis_fields(article))
+    identified = [label for label, clues in evidence.items() if sum(clues.values()) >= 2]
+    return identified or ["Otros asuntos"]
+
+
+def assess_tone(article):
+    fields = analysis_fields(article)
+    scores, emotions = score_tone(fields)
+    favorite = max(scores, key=scores.get)
+    margin = scores[favorite] - scores[OPPOSITE_POLARITY[favorite]]
+    tone = favorite if margin >= max(2, sum(scores.values()) * 0.2) else None
+
+    subtopic_scores = {label: sum(clues.values())
+                       for label, clues in subtopic_evidence(SUBTOPIC_RULES.get(article.get("topic"), ()), fields).items()}
     return {
         "sentiment": tone,
         "emotions": sorted(emotions[tone]) if tone else [],

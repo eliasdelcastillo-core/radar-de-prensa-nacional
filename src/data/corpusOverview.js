@@ -1,23 +1,35 @@
 import { calendarDays, emptyPolarity, POLARITY } from './analysisPeriods.js';
 
 const stopWords = new Set(
-  ('ante así bajo cada como con contra cual cuando de del desde donde durante el ella ellos en entre era es esa ese esta estos fue ha hacia ' +
-    'hasta hay la las le les lo los más mediante muy nos o otra otros para pero por qué que se según ser sin sobre son su sus tras un una unas unos ya').split(' '),
+  words('ante así bajo cada como con contra cual cuando de del desde donde durante el ella ellos en entre era es esa ese esta estos fue ha hacia ' +
+    'hasta hay la las le les lo los más mediante muy nos o otra otros para pero por qué que se según ser sin sobre son su sus tras un una unas unos ya'),
 );
+const headlineIndex = new WeakMap();
 
-function normalize(value) {
-  return value.toLocaleLowerCase('es').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+function words(value) {
+  return value.toLocaleLowerCase('es').normalize('NFD')
+    .replace(/n\u0303/g, 'ñ').replace(/\p{Diacritic}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function headlineWords(article) {
+  if (!headlineIndex.has(article)) headlineIndex.set(article, new Set(words(article.title)));
+  return headlineIndex.get(article);
 }
 
 function topTerms(items) {
   const counts = new Map();
-  for (const { title, summary } of items) {
-    const words = (title + ' ' + (summary ?? '')).toLocaleLowerCase('es').match(/\p{L}{3,}/gu) ?? [];
-    const terms = new Set(words.filter(word => !stopWords.has(word)));
-    for (const term of terms) counts.set(term, (counts.get(term) ?? 0) + 1);
+  for (const { title } of items) {
+    const terms = new Map();
+    for (const label of title.toLocaleLowerCase('es').match(/\p{L}{3,}/gu) ?? []) {
+      const [key] = words(label);
+      if (key && !stopWords.has(key)) terms.set(key, label);
+    }
+    for (const [key, label] of terms) {
+      if (!counts.has(key)) counts.set(key, { label, count: 0 });
+      counts.get(key).count++;
+    }
   }
-  return [...counts].map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'es')).slice(0, 6);
+  return [...counts.values()].sort(byCount).slice(0, 6);
 }
 
 function sortedLabels(values) {
@@ -34,6 +46,23 @@ function countGroups(groups) {
 
 function countTopics(items) {
   return countGroups(Object.groupBy(items, article => article.topic));
+}
+
+function countLabels(items, getLabels) {
+  const counts = new Map();
+  for (const article of items) {
+    for (const label of new Set(getLabels(article))) {
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  }
+  return [...counts].map(([label, count]) => ({ label, count })).sort(byCount);
+}
+
+function summarizeSubtopics(items) {
+  const groups = Object.groupBy(items, ({ topic }) => topic);
+  return Object.fromEntries(Object.entries(groups).map(([topic, notes]) => [
+    topic, countLabels(notes, ({ subtopics, subtopic }) => subtopics?.length ? subtopics : [subtopic || 'Otros asuntos']),
+  ]));
 }
 
 function countSentiment(items) {
@@ -73,24 +102,25 @@ function summarizeSentiment(items) {
 
 function summarizeActors(items, actorCatalog) {
   const byActor = new Map();
-  const pairCounts = new Map();
+  const byType = new Map();
   for (const article of items) {
-    const actors = [...new Set(article.actors ?? [])].filter(id => Object.hasOwn(actorCatalog, id)).sort();
-    for (const [index, actor] of actors.entries()) {
+    const actors = [...new Set(article.actors ?? [])].filter(id => Object.hasOwn(actorCatalog, id));
+    for (const actor of actors) {
       if (!byActor.has(actor)) byActor.set(actor, []);
       byActor.get(actor).push(article);
-      for (const other of actors.slice(index + 1)) {
-        const key = actor + '/' + other;
-        if (!pairCounts.has(key)) pairCounts.set(key, { actors: [actor, other], count: 0 });
-        pairCounts.get(key).count++;
-      }
+    }
+    for (const type of new Set(actors.map(actor => actorCatalog[actor].type))) {
+      if (!byType.has(type)) byType.set(type, []);
+      byType.get(type).push(article);
     }
   }
+  const adjectives = notes => countLabels(notes, ({ adjectives }) => adjectives ?? []);
   return {
     mentions: [...byActor].map(([id, notes]) => ({
       id, ...actorCatalog[id], count: notes.length, topics: countTopics(notes),
     })).sort(byCount),
-    cooccurrences: [...pairCounts.values()].sort((a, b) => b.count - a.count),
+    adjectives: adjectives(items),
+    adjectivesByType: Object.fromEntries([...byType].map(([type, notes]) => [type, adjectives(notes)])),
   };
 }
 
@@ -111,6 +141,7 @@ function summarize(items, days, actorCatalog) {
     }),
     topics,
     terms: topTerms(items),
+    subtopics: summarizeSubtopics(items),
     actors: summarizeActors(items, actorCatalog),
     sentiment: summarizeSentiment(items),
   };
@@ -130,14 +161,13 @@ export function getCorpusOverview({ articles, sources = [], actors = {} }, filte
   } : availableWindow;
   const days = window ? calendarDays(window, customPeriod ? undefined : Number(filters.days)) : [];
   const selectedDays = new Set(days);
-  const keywords = normalize(filters.q).split(/\s+/).filter(Boolean);
+  const keywords = words(filters.q);
   const matches = articles.filter(article => {
-    const searchable = normalize([article.title, article.summary, article.source, article.topic].join(' '));
     return selectedDays.has(article.publishedAt.slice(0, 10)) &&
       (!filters.source || article.source === filters.source) &&
       (!filters.topic || article.topic === filters.topic) &&
       (!filters.department || Object.hasOwn(article.departmentMentions ?? {}, filters.department)) &&
-      keywords.every(word => searchable.includes(word));
+      (!keywords.length || keywords.every(word => headlineWords(article).has(word)));
   });
 
   const start = (filters.page - 1) * limit;

@@ -51,13 +51,26 @@ function Volume({ analytics }) {
   return <CoverageTrend daily={analytics.daily} topics={analytics.topics} />;
 }
 
+function AgendaSubtopics({ topics, subtopics }) {
+  const [selection, setSelection] = useState('');
+  const current = topics.find(({ label }) => label === selection) ?? topics[0];
+  return (
+    <RankedList title="Subtemas por tema" items={subtopics?.[current?.label] ?? []} accent>
+      {current && <MeasureSelect label="Tema principal" value={current.label} onChange={setSelection}
+        options={topics.map(({ label }) => ({ value: label, label }))} />}
+      <p className="chart-note">Publicaciones por subtema. Una noticia puede abordar varios subtemas.</p>
+    </RankedList>
+  );
+}
+
 function Agenda({ analytics, onTopic, onTerm }) {
   return (
     <>
       <div className="analysis-grid">
         <RankedList title="Temas más cubiertos" items={analytics.topics} onSelect={onTopic} />
-        <RankedList title="Términos frecuentes" items={analytics.terms} onSelect={onTerm} accent />
+        <RankedList title="Términos más frecuentes" items={analytics.terms} onSelect={onTerm} accent />
       </div>
+      <AgendaSubtopics topics={analytics.topics} subtopics={analytics.subtopics} />
       <AgendaChanges daily={analytics.daily} topics={analytics.topics} />
       <CoverageTrend daily={analytics.daily} topics={analytics.topics} thematic />
     </>
@@ -102,29 +115,33 @@ function NoData() {
 
 function Actors({ analytics }) {
   const [selection, setSelection] = useState('');
-  const { mentions, cooccurrences } = analytics.actors ?? {};
-  if (!mentions?.length) return <NoData />;
+  const [query, setQuery] = useState('');
+  const { mentions = [], adjectives = [], adjectivesByType = {} } = analytics.actors ?? {};
 
   const types = [...new Set(mentions.map(({ type }) => type))].sort((a, b) => a.localeCompare(b, 'es'));
   const type = types.includes(selection) ? selection : '';
   const actors = type ? mentions.filter(actor => actor.type === type) : mentions;
-  const names = new Map(actors.map(actor => [actor.id, actor.label]));
-  const pairs = cooccurrences.filter(({ actors: ids }) => ids.every(id => names.has(id)))
-    .map(({ actors: ids, count }) => ({
-      id: ids.join('/'),
-      label: ids.map(id => names.get(id)).join(' + '),
-      count,
-    }));
+  const words = type ? adjectivesByType[type] ?? [] : adjectives;
+  const withoutAccents = value => value.toLocaleLowerCase('es').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  const term = withoutAccents(query.trim());
+  const filtered = term ? words.filter(({ label }) => withoutAccents(label).includes(term)) : words;
 
   return (
     <>
-      <MeasureSelect label="Tipo de actor" value={type} onChange={setSelection}
-        options={[{ value: '', label: 'Todos los tipos' }, ...types.map(label => ({ value: label, label }))]} />
+      {types.length > 0 && <MeasureSelect label="Tipo de actor" value={type} onChange={setSelection}
+        options={[{ value: '', label: 'Todos los tipos' }, ...types.map(label => ({ value: label, label }))]} />}
       <div className="analysis-grid">
         <RankedList title="Publicaciones que mencionan al actor" items={actors} />
-        <RankedList title="Coocurrencias en la misma nota" items={pairs} accent />
+        <RankedList title="Adjetivos calificativos" items={filtered} accent scrollLabel="Adjetivos y publicaciones">
+          <p className="chart-note">Detectados en los titulares, subtítulos y cuerpos disponibles. Cada adjetivo cuenta una vez por publicación.</p>
+          {words.length > 0 && <label className="field measure-select">
+            <span>Buscar adjetivo</span>
+            <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+          </label>}
+          <p className="chart-note" role="status">{formatNumber(filtered.length)} {filtered.length === 1 ? 'adjetivo' : 'adjetivos'}.</p>
+        </RankedList>
       </div>
-      <ActorMatrix actors={actors} topics={analytics.topics} />
+      {actors.length > 0 && <ActorMatrix actors={actors} topics={analytics.topics} />}
     </>
   );
 }
@@ -182,7 +199,7 @@ const dimensions = [
   { id: 'agenda', tab: 'Agenda', title: 'Agenda mediática', icon: ChartNoAxesCombined, View: Agenda,
     description: 'Identifica los temas dominantes y los cambios en su participación en la cobertura.' },
   { id: 'actores', tab: 'Actores', title: 'Análisis de actores', icon: Network, View: Actors,
-    description: 'Explora quién aparece en las noticias, con qué otros actores y en qué temas.' },
+    description: 'Consulta quiénes aparecen en las noticias, en qué temas y qué adjetivos aparecen en la cobertura.' },
   { id: 'sentimiento', tab: 'Sentimiento', title: 'Análisis de sentimiento', icon: MessageCircle, View: Sentiment,
     description: 'Consulta la polaridad del texto y selecciona un subtema para ver sus emociones predominantes.' },
 ];

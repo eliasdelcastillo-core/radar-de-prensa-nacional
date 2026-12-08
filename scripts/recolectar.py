@@ -19,7 +19,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree
 
-from clasificar import ACTORS, SENTIMENT_VERSION, annotate, assess_tone, department_mentions
+from adjetivos import article_adjectives
+from clasificar import ACTORS, SENTIMENT_VERSION, agenda_subtopics, annotate, assess_tone, department_mentions
 from paginas import BOLIVIA, Page, article_from_page, clean, date_value, host_key, public_url, url_date
 
 
@@ -456,6 +457,8 @@ def public_article(article):
     return {
         **{key: article[key] for key in visible if key in article},
         "departmentMentions": article["departmentMentions"] if "departmentMentions" in article else department_mentions(article),
+        "subtopics": agenda_subtopics(article),
+        "adjectives": article_adjectives(article),
     }
 
 
