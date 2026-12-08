@@ -23,14 +23,14 @@ export function MeasureSelect({ label, value, options, onChange }) {
   );
 }
 
-export function RankedList({ title, items, onSelect, accent = false, selectedId, scrollLabel, children }) {
+export function RankedList({ title, items, onSelect, accent = false, selectedId, children }) {
   const max = items[0]?.count || 1;
   return (
     <section className={accent ? 'analysis-card ranked-card ranked-accent' : 'analysis-card ranked-card'}>
       <h4>{title}</h4>
       {children}
       {items.length ? (
-        <ul tabIndex={scrollLabel ? 0 : undefined} aria-label={scrollLabel}>
+        <ul>
           {items.map(({ id, label, type, count }) => {
             const row = (
               <>

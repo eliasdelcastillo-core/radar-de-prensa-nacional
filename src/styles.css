@@ -327,7 +327,19 @@ ul { padding: 0; list-style: none; }
 .subtopics-negative .ranked-track > span { background: var(--negative); }
 .measure-select { width: min(100%, 335px); }
 .analysis-card > .measure-select, .analysis-card > .chart-legend { margin-top: 12px; }
-.analysis-card input[type="search"] { padding-inline: 10px; }
+.actor-adjectives { margin-top: 10px; }
+.actor-adjectives > li { border-bottom: 1px solid var(--rule); }
+.actor-adjectives summary {
+  padding-block: 8px;
+  cursor: pointer;
+  color: var(--accent-dark);
+  font-size: 13px;
+}
+.actor-adjectives summary span { margin-left: 5px; color: var(--muted); font-size: 12px; }
+.actor-adjectives details ul { display: grid; gap: 9px; padding: 0 0 10px 15px; }
+.actor-adjectives details a { color: var(--accent-dark); text-decoration: underline; }
+.actor-adjectives details small { display: block; color: var(--muted); }
+.ranked-label[aria-pressed="true"] { color: var(--accent-dark); background: var(--soft); }
 .chart-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .period-switch {
   display: inline-flex;

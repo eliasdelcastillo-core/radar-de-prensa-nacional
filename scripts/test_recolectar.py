@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import date
 
-from adjetivos import article_adjectives
+from adjetivos import actor_adjectives
 from clasificar import SENTIMENT_VERSION, agenda_subtopics, annotate, assess_tone, department_mentions
 from paginas import Page, article_from_page, date_value, public_url, url_date
 from recolectar import discover_lists, discover_wordpress_posts, projection, rss_records
@@ -57,7 +57,7 @@ class ArticleTest(unittest.TestCase):
                                                 "departmentMentions": {"Cochabamba": ["subtitle"], "Beni": ["text"]},
                                                 "topic": "Política", "actors": ["actor"],
                                                 "sentiment": None, "emotions": [], "subtopic": "Otros asuntos",
-                                                "sentimentSource": "body", "adjectives": ["reservado"],
+                                                "sentimentSource": "body", "actorAdjectives": {},
                                                 "subtopics": ["Otros asuntos"]}])
         self.assertEqual(public["sources"], [{key: source[key] for key in ("id", "name", "url")}])
         self.assertEqual(public["actors"], {"actor": {"label": "Referente", "type": "Institución"}})
@@ -87,13 +87,27 @@ class ArticleTest(unittest.TestCase):
                          "Combustibles y energía", "Producción, inversión y comercio"])
         self.assertEqual(agenda_subtopics({"topic": "Salud", "title": "Una entrevista"}), ["Otros asuntos"])
 
-    def test_adjectives_from_each_field_with_context_and_inflection(self):
-        article = {"title": "Cochabamba reporta daños graves",
-                   "subtitle": "Las familias vulnerables piden ayuda urgente",
-                   "text": "El gobierno municipal prepara una solución urgente. Muchas calles quedaron inundadas."}
-        self.assertTrue({"grave", "vulnerable", "urgente", "inundado"}.issubset(article_adjectives(article)))
-        self.assertTrue({"municipal", "cochabamba", "mucho", "calle"}.isdisjoint(article_adjectives(article)))
-        self.assertNotIn("bajo", article_adjectives({"title": "Bajo la lluvia bajó el precio"}))
+    def test_adjectives_attach_to_each_named_actor_across_fields(self):
+        article = {"actors": ["rodrigo-paz", "edman-lara"],
+                   "title": "Rodrigo Paz es firme; Edman Lara sigue tranquilo.",
+                   "subtitle": "Calificó a Rodrigo Paz de irresponsable.",
+                   "text": "Rodrigo Paz es firme. Edman Lara fue calificado de polémico."}
+        self.assertEqual(actor_adjectives(article), {
+            "edman-lara": ["polémico", "tranquilo"], "rodrigo-paz": ["firme", "irresponsable"],
+        })
+        self.assertEqual(actor_adjectives({"actors": ["rodrigo-paz"], "title":
+                         "El cuestionado presidente Rodrigo Paz defendió el nuevo decreto."}),
+                         {"rodrigo-paz": ["cuestionado"]})
+
+    def test_adjectives_exclude_nearby_words_denials_and_questions(self):
+        for title in ("El decreto de Rodrigo Paz es grave.", "La propuesta que presentó Rodrigo Paz es polémica.",
+                      "Rodrigo Paz dijo que la situación es grave.", "Rodrigo Paz no es corrupto.",
+                      "¿Rodrigo Paz es corrupto?", "No calificó a Rodrigo Paz de corrupto.",
+                      "Rodrigo Paz fue detenido por la Policía.", "Rodrigo Paz es importante que reciba mensajes."):
+            with self.subTest(title=title):
+                self.assertEqual(actor_adjectives({"actors": ["rodrigo-paz"], "title": title}), {})
+        self.assertEqual(actor_adjectives({"actors": ["judicial", "diputados"],
+                         "title": "El máximo órgano judicial de EEUU respondió al cuestionado diputado."}), {})
 
     def test_sentiment_scores_conflict_and_negation(self):
         self.assertIsNone(assess_tone({"text": "El encuentro comenzó a las ocho."})["sentiment"])
