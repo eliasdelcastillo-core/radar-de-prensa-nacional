@@ -1,8 +1,18 @@
 import { ArrowUpRight, ChevronLeft, ChevronRight, Newspaper } from 'lucide-react';
-import { formatDate, formatNumber, originalStoryUrl } from '../format.js';
+import { formatDate, formatNumber } from '../format.js';
 
 const mentionLabels = { title: 'el título', subtitle: 'el subtítulo', text: 'el cuerpo' };
 const mentionList = new Intl.ListFormat('es');
+
+function originalStoryUrl(value) {
+  if (!value || typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 function NewsRow({ story, department }) {
   const url = originalStoryUrl(story.url);

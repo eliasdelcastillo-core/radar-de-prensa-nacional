@@ -39,13 +39,3 @@ export function formatPointChange(value) {
 export function formatMonth(date) {
   return monthFormatter.format(new Date(date));
 }
-
-export function originalStoryUrl(value) {
-  if (!value || typeof value !== 'string') return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
-  } catch {
-    return null;
-  }
-}

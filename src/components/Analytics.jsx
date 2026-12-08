@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { BarChart3, ChartNoAxesCombined, Compass, MessageCircle, Network } from 'lucide-react';
 import { compareTopics, POLARITY, POLARITY_LABELS, sumPolarity } from '../data/analysisPeriods.js';
-import { formatNumber, formatPointChange, formatWindow, originalStoryUrl } from '../format.js';
+import { formatNumber, formatPointChange, formatWindow } from '../format.js';
 import { CoverageTrend, MeasureSelect, PolarityChart, RankedList, SentimentTrend } from './AnalyticsCharts.jsx';
 
 function AgendaChanges({ daily, topics }) {
@@ -113,57 +113,35 @@ function NoData() {
   return <p className="analysis-card no-data">No hay datos de esta dimensión para los filtros seleccionados.</p>;
 }
 
-function ActorDescriptions({ actors, actor, onSelect }) {
-  const adjectives = actor?.adjectives ?? [];
-  return (
-    <section className="analysis-card actor-descriptions">
-      <h4>Adjetivos calificativos</h4>
-      <MeasureSelect label="Actor" value={actor?.id ?? ''} onChange={onSelect}
-        options={[{ value: '', label: 'Selecciona un actor' }, ...actors.map(({ id, label }) => ({ value: id, label }))]} />
-      {actor && (adjectives.length ? (
-        <ul className="actor-adjectives" key={actor.id}>
-          {adjectives.map(({ label, count, articles }) => (
-            <li key={label}>
-              <details>
-                <summary><strong>{label}</strong> <span>{formatNumber(count)} {count === 1 ? 'noticia' : 'noticias'}</span></summary>
-                <ul>
-                  {articles.map(({ id, url, title, source }) => {
-                    const link = originalStoryUrl(url);
-                    return <li key={id}>
-                      {link ? <a href={link} target="_blank" rel="noreferrer">{title}</a> : title}
-                      <small>{source}</small>
-                    </li>;
-                  })}
-                </ul>
-              </details>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="no-measure" role="status">No se detectaron adjetivos que describan directamente a {actor.label} en estas noticias.</p>)}
-    </section>
-  );
-}
-
 function Actors({ analytics }) {
   const [selection, setSelection] = useState('');
-  const [actorId, setActorId] = useState('');
-  const { mentions = [] } = analytics.actors ?? {};
+  const [query, setQuery] = useState('');
+  const { mentions = [], adjectives = [], adjectivesByType = {} } = analytics.actors ?? {};
+
   const types = [...new Set(mentions.map(({ type }) => type))].sort((a, b) => a.localeCompare(b, 'es'));
   const type = types.includes(selection) ? selection : '';
   const actors = type ? mentions.filter(actor => actor.type === type) : mentions;
-  const actor = actors.find(({ id }) => id === actorId);
-  const coveredActors = actors.filter(({ count }) => count > 0);
+  const words = type ? adjectivesByType[type] ?? [] : adjectives;
+  const withoutAccents = value => value.toLocaleLowerCase('es').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  const term = withoutAccents(query.trim());
+  const filtered = term ? words.filter(({ label }) => withoutAccents(label).includes(term)) : words;
 
   return (
     <>
       {types.length > 0 && <MeasureSelect label="Tipo de actor" value={type} onChange={setSelection}
         options={[{ value: '', label: 'Todos los tipos' }, ...types.map(label => ({ value: label, label }))]} />}
       <div className="analysis-grid">
-        <RankedList title="Publicaciones que mencionan al actor" items={coveredActors}
-          onSelect={setActorId} selectedId={actor?.id ?? ''} />
-        <ActorDescriptions actors={actors} actor={actor} onSelect={setActorId} />
+        <RankedList title="Publicaciones que mencionan al actor" items={actors} />
+        <RankedList title="Adjetivos calificativos" items={filtered} accent scrollLabel="Adjetivos y publicaciones">
+          <p className="chart-note">Detectados en los titulares, subtítulos y cuerpos disponibles. Cada adjetivo cuenta una vez por publicación.</p>
+          {words.length > 0 && <label className="field measure-select">
+            <span>Buscar adjetivo</span>
+            <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+          </label>}
+          <p className="chart-note" role="status">{formatNumber(filtered.length)} {filtered.length === 1 ? 'adjetivo' : 'adjetivos'}.</p>
+        </RankedList>
       </div>
-      {coveredActors.length > 0 && <ActorMatrix actors={coveredActors} topics={analytics.topics} />}
+      {actors.length > 0 && <ActorMatrix actors={actors} topics={analytics.topics} />}
     </>
   );
 }
@@ -221,7 +199,7 @@ const dimensions = [
   { id: 'agenda', tab: 'Agenda', title: 'Agenda mediática', icon: ChartNoAxesCombined, View: Agenda,
     description: 'Identifica los temas dominantes y los cambios en su participación en la cobertura.' },
   { id: 'actores', tab: 'Actores', title: 'Análisis de actores', icon: Network, View: Actors,
-    description: 'Consulta quiénes aparecen en las noticias, en qué temas y cómo se los describe.' },
+    description: 'Consulta quiénes aparecen en las noticias, en qué temas y qué adjetivos aparecen en la cobertura.' },
   { id: 'sentimiento', tab: 'Sentimiento', title: 'Análisis de sentimiento', icon: MessageCircle, View: Sentiment,
     description: 'Consulta la polaridad del texto y selecciona un subtema para ver sus emociones predominantes.' },
 ];

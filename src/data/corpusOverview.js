@@ -102,28 +102,25 @@ function summarizeSentiment(items) {
 
 function summarizeActors(items, actorCatalog) {
   const byActor = new Map();
+  const byType = new Map();
   for (const article of items) {
     const actors = [...new Set(article.actors ?? [])].filter(id => Object.hasOwn(actorCatalog, id));
     for (const actor of actors) {
       if (!byActor.has(actor)) byActor.set(actor, []);
       byActor.get(actor).push(article);
     }
+    for (const type of new Set(actors.map(actor => actorCatalog[actor].type))) {
+      if (!byType.has(type)) byType.set(type, []);
+      byType.get(type).push(article);
+    }
   }
+  const adjectives = notes => countLabels(notes, ({ adjectives }) => adjectives ?? []);
   return {
-    mentions: Object.entries(actorCatalog).map(([id, actor]) => {
-      const notes = byActor.get(id) ?? [];
-      const evidence = new Map();
-      for (const { id: articleId, title, url, source, actorAdjectives } of notes) {
-        for (const label of new Set(actorAdjectives?.[id] ?? [])) {
-          if (!evidence.has(label)) evidence.set(label, new Map());
-          evidence.get(label).set(articleId, { id: articleId, title, url, source });
-        }
-      }
-      const adjectives = [...evidence].map(([label, articles]) => ({
-        label, count: articles.size, articles: [...articles.values()],
-      })).sort(byCount);
-      return { id, ...actor, count: notes.length, topics: countTopics(notes), adjectives };
-    }).sort(byCount),
+    mentions: [...byActor].map(([id, notes]) => ({
+      id, ...actorCatalog[id], count: notes.length, topics: countTopics(notes),
+    })).sort(byCount),
+    adjectives: adjectives(items),
+    adjectivesByType: Object.fromEntries([...byType].map(([type, notes]) => [type, adjectives(notes)])),
   };
 }
 
