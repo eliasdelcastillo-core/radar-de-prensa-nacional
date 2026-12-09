@@ -1,5 +1,6 @@
 import { ArrowUpRight, ChevronLeft, ChevronRight, Newspaper } from 'lucide-react';
 import { formatDate, formatNumber } from '../format.js';
+import { POLARITY_LABELS } from '../data/analysisPeriods.js';
 
 const mentionLabels = { title: 'el título', subtitle: 'el subtítulo', text: 'el cuerpo' };
 const mentionList = new Intl.ListFormat('es');
@@ -35,9 +36,11 @@ function NewsRow({ story, department }) {
   );
 }
 
-export function News({ articles, total, page, pageSize, department, onPage }) {
+export function News({ articles, total, page, pageSize, department, sentimentFilter, onClearSentiment, onPage }) {
   const pageCount = Math.ceil(total / pageSize);
   const countLabel = formatNumber(total) + (total === 1 ? ' publicación' : ' publicaciones');
+  const { polarity, sentimentTopic, sentimentSubtopic } = sentimentFilter;
+  const sentimentLabel = [POLARITY_LABELS[polarity], sentimentTopic, sentimentSubtopic].filter(Boolean).join(' · ');
 
   return (
     <section className="news-module" id="noticias" aria-labelledby="news-heading">
@@ -46,6 +49,10 @@ export function News({ articles, total, page, pageSize, department, onPage }) {
         <span className="module-meta" aria-live="polite">{countLabel}</span>
       </div>
       <div className="module-divider" />
+      {polarity && <div className="news-sentiment">
+        <span>{sentimentLabel}</span>
+        <button type="button" className="reset" onClick={onClearSentiment}>Quitar filtro de sentimiento</button>
+      </div>}
       {total > 0 ? (
         <>
           <ul className="news-list">

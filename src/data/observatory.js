@@ -1,6 +1,7 @@
 import { getCorpusOverview } from './corpusOverview.js';
 
 export const PAGE_SIZE = 5;
+export const DEFAULT_SENTIMENT = { polarity: '', sentimentTopic: '', sentimentSubtopic: '' };
 export const DEFAULT_FILTERS = { q: '', days: '', from: '', to: '', source: '', topic: '', department: '', page: 1 };
 const apiBase = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '');
 let corpusRequest;

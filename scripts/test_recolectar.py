@@ -3,12 +3,53 @@ import unittest
 from datetime import date
 
 from adjetivos import article_adjectives
-from clasificar import ACTOR_CATALOG, SENTIMENT_VERSION, agenda_subtopics, annotate, assess_actors, assess_tone, department_mentions
+from clasificar import (ACTOR_CATALOG, SENTIMENT_VERSION, agenda_subtopics, annotate, assess_actors, assess_tone,
+                        assess_topic, department_mentions)
 from paginas import Page, article_from_page, date_value, public_url, url_date
 from recolectar import discover_lists, discover_wordpress_posts, projection, rss_records
 
 
 class ArticleTest(unittest.TestCase):
+    def test_international_focus_overrides_the_local_topic(self):
+        cases = (
+            {"title": "Gobierno de México anuncia un aumento del salario mínimo"},
+            {"title": "Bolivia comenta la crisis en Perú tras el cierre del Congreso"},
+            {"title": "Chile y Bolivia acuerdan revisar la cooperación fronteriza"},
+            {"title": "Escocia debate una reforma educativa"},
+            {"title": "Avanza el proceso electoral", "subtitle": "El Gobierno francés convocó a elecciones"},
+            {"title": "El presidente anuncia un nuevo gabinete", "text": "El Gobierno de Kenia confirmó la reforma."},
+            {"title": "El Pentágono prepara nuevos recortes", "text": "Bolivia aparece en un anexo de la noticia."},
+        )
+        for article in cases:
+            with self.subTest(article=article):
+                self.assertEqual(assess_topic(article, "Política")["topic"], "Internacional")
+
+    def test_incidental_foreign_references_preserve_domestic_topics(self):
+        cases = (
+            {"title": "Bolivia debate su reforma tributaria en comparación con Argentina"},
+            {"title": "Tres senadores viajan a México y la directiva del Senado se queda sin quórum"},
+            {"title": "Descuentos a maestros irán a unidades educativas"},
+            {"title": "Ministro explica los créditos", "text": "Mauricio Zamora presentó las medidas."},
+            {"title": "Bloqueos afectan a La Paz", "text": "El corresponsal de un medio chileno cubrió el caso."},
+            {"title": "Inspeccionan vivienda de un brasileño en Cochabamba"},
+            {"title": "Alcaldía anuncia obras para la avenida Brasil"},
+            {"title": "La Asamblea Legislativa debate cómo evitar la ingobernabilidad", "subtitle":
+             "La democracia es imperfecta. Puede funcionar. El ex primer ministro británico recordaba esa idea.",
+             "text": "La democracia es imperfecta. Puede funcionar. La Asamblea Legislativa de Bolivia se dividió."},
+        )
+        for article in cases:
+            with self.subTest(article=article):
+                self.assertEqual(assess_topic(article, "Política")["topic"], "Política")
+
+    def test_projection_reclassifies_previous_political_articles(self):
+        old = {"topic": "Política", "title": "Congreso de EEUU negocia un acuerdo", "subtopic": "Prueba anterior",
+               "sentimentVersion": SENTIMENT_VERSION}
+        projected = projection({"schemaVersion": 1, "generatedAt": "", "sources": [], "articles": [old]})["articles"][0]
+        self.assertEqual(projected["topic"], "Internacional")
+        self.assertNotEqual(projected["subtopic"], "Prueba anterior")
+        self.assertNotIn("topicVersion", projected)
+        self.assertEqual(old["topic"], "Política")
+
     def test_original_date_timezone_and_precision(self):
         self.assertEqual(date_value("2026-11-30T02:15:00Z").isoformat(), "2026-11-29T22:15:00-04:00")
         self.assertEqual(date_value("27 de noviembre, 2026 - 16:52").isoformat(), "2026-11-27T16:52:00-04:00")

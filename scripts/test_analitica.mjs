@@ -62,3 +62,25 @@ test('evolución temática y cambios de agenda usan los mismos conteos y ventana
   assert.equal(periods[1].value.total, 2);
   assert.deepEqual(coveragePeriods(daily, topics, 'day').map(period => period.value.total), [1, 0, 1, 1]);
 });
+
+test('filtra y pagina Noticias por polaridad, tema y subtema sin alterar los agregados', () => {
+  const classified = [
+    { ...articles[0], sentiment: 'positive', subtopic: 'Gestión' },
+    { ...articles[1], sentiment: 'negative', subtopic: 'Gestión' },
+    { ...articles[2], sentiment: 'positive', subtopic: 'Gestión' },
+    { ...articles[0], id: 4, sentiment: 'positive', subtopic: 'Gestión' },
+    { ...articles[0], id: 5, sentiment: 'positive', subtopic: 'Transporte' },
+  ];
+  const selection = { ...defaults, polarity: 'positive', sentimentTopic: 'Economía', sentimentSubtopic: 'Gestión' };
+  const getPage = filters => getCorpusOverview({ ...corpus, articles: classified }, { ...selection, ...filters }, 1);
+  const first = getPage({});
+  assert.equal(first.total, 5);
+  assert.equal(first.newsTotal, 2);
+  assert.deepEqual(first.articles.map(({ id }) => id), [1]);
+  assert.deepEqual(getPage({ page: 2 }).articles.map(({ id }) => id), [4]);
+  assert.equal(getPage({ polarity: 'negative' }).newsTotal, 1);
+  assert.equal(getPage({ polarity: 'positive', sentimentTopic: '', sentimentSubtopic: '' }).newsTotal, 4);
+  assert.equal(getPage({ polarity: '' }).newsTotal, 5);
+  assert.equal(getPage({ department: 'Oruro' }).newsTotal, 0);
+  assert.deepEqual(first.analytics.sentiment.counts, { positive: 4, negative: 1 });
+});

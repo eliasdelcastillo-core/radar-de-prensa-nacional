@@ -59,6 +59,7 @@ El adaptador de `src/data/observatory.js` consulta `GET /api/v1/overview` con `p
 | `facets` | `{ sources, topics }`. Los medios y temas proceden del corpus. |
 | `articles` | Página ordenada por fecha descendente. Cada registro incluye `id`, `title`, `summary`, `source`, `topic`, `publishedAt` ISO con zona, `departmentMentions` y un `url` HTTP(S) opcional. El titular enlaza directamente a esta URL cuando está disponible. |
 | `total` | Cantidad de publicaciones que cumplen los filtros, antes de paginar. |
+| `newsTotal` | Cantidad mostrada en Noticias, antes de paginar. Si hay una selección de Sentimiento, se aplican `polarity` (`positive` o `negative`), `sentimentTopic` y `sentimentSubtopic` a `newsTotal` y `articles`. `total` y `analytics` siguen reflejando los filtros generales. |
 | `analytics` | Agregados detallados abajo, calculados sobre todas las coincidencias. |
 
 | Campo de `analytics` | Contenido |

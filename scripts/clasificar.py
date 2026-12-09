@@ -1,6 +1,7 @@
 import json
 import re
 import unicodedata
+from html import unescape
 from pathlib import Path
 
 
@@ -124,10 +125,10 @@ def assess_actors(article):
     return {"actors": actors, "actorVersion": ACTOR_VERSION}
 
 SECTIONS = {
+    "Internacional": r"mundo|internacional(?:es)?|politica exterior|bbc",
     "Política": r"politica|elecciones",
     "Economía": r"economia|finanzas|negocios|ecoscom",
     "Salud": r"salud|bienestar",
-    "Internacional": r"mundo|internacional|bbc",
     "Sociedad": r"sociedad|comunidad|local|regionales|cochabamba|la paz|santa cruz|derechos humanos|pueblos indigenas",
     "Coyuntura": r"coyuntura|pais|nacional|comunicados|opinion|columnistas|columnas|voces|editorial(?:es)?|reportajes|entrevistas",
 }
@@ -136,10 +137,112 @@ TOPIC_WORDS = {
     "Política": r"gobierno|legislativ[oa]|ministro|president[ea]|senador|diputad[oa]|elecciones|decreto|asamblea|alcald[ei]",
     "Economía": r"economia|dolar|inflacion|combustible|diesel|presupuesto|exportaciones|inversion|salario|precio",
     "Salud": r"salud|hospital|pacientes|vacunas|epidemia|enfermedad|medicos",
-    "Internacional": r"onu|mercosur|gobierno de (?:espana|chile|argentina|peru)|elecciones (?:de|en) (?:espana|chile|argentina|peru)",
     "Sociedad": r"educacion|escuelas|vecinos|acceso al agua|universidad|vivienda|derechos humanos",
     "Coyuntura": r"paro|protesta|bloqueos?|conflicto|movilizacion|dialogo|comunicado",
 }
+
+TOPIC_VERSION = 1
+FOREIGN_NAMES = json.loads(Path(__file__).with_name("paises-extranjeros.json").read_text(encoding="utf-8"))
+FOREIGN_NAMES += ["Arabia Saudita", "Cabo Verde", "Corea del Norte", "Corea del Sur", "Costa de Marfil",
+                  "Escocia", "Estados Unidos", "Gales", "Holanda", "Inglaterra", "Irlanda del Norte", "Myanmar", "Nueva Zelandia", "Reino Unido",
+                  "República Checa", "Rusia", "Suazilandia", "Siria", "Vaticano"]
+COUNTRIES = "|".join(re.escape(name) for name in sorted({normalize(name) for name in FOREIGN_NAMES}
+                     - {"mauricio"}, key=lambda name: (-len(name), name)))
+FOREIGN_PLACES = (
+    r"ee\.?\s*uu\.?|eua|washington|pentagono|casa blanca|kremlin|nueva york|buenos aires|brasilia|sao paulo|"
+    r"rio de janeiro|quito|bogota|caracas|santiago de chile|asuncion|montevideo|ciudad de mexico|"
+    r"(?:isla|republica) de mauricio|(?:en|desde|hacia) lima|"
+    r"la habana|madrid|barcelona|paris|londres|berlin|roma|moscu|kiev|kyiv|pekin|beijing|"
+    r"tokio|seul|tel aviv|jerusalen|gaza|cisjordania|teheran|bruselas|estraburgo|europa|medio oriente"
+)
+FOREIGN_PEOPLE = (
+    r"donald trump|trump|vladimir putin|putin|zelensk(?:i|y|yy)|netanyahu|eisenkot|"
+    r"lula(?: da silva)?|nicolas maduro|maduro|delcy rodriguez|javier milei|milei|"
+    r"nayib bukele|bukele|daniel noboa|gustavo petro|pedro sanchez|claudia sheinbaum|jose antonio kast|kast|"
+    r"emmanuel macron|macron|xi jinping|kim jong un|keir starmer|giorgia meloni"
+)
+FOREIGN_DEMONYMS = (
+    r"(?:estadounidense|canadiense|costarricense|nicaraguense|israeli|pakistani|irani|iraqui|marroqui|"
+    r"frances|portugues|ingles|aleman|croata|belga|belice[nñ]o)s?|"
+    r"(?:argentin|brasilen|mexican|chilen|peruan|paraguay|uruguay|"
+    r"ecuatorian|colombian|venezolan|panamen|cub[ae]n|dominican|haitian|guatemaltec|honduren|salvadoren|"
+    r"che[cq]|norueg|danes|suiz|austriac|italian|grieg|rus|ucranian|espanol|britanic|suec|polac|"
+    r"kenian|nigerian|gambian|sudafrican|egipci|turc|lituan|palestin|sir[iy]|yemeni|libanes|japones|"
+    r"chin|norcorean|surcorean|corean|indonesi|indostan|tailandes|filipin|australian|neozelandes)[oa]s?|"
+    r"(?:espanol|aleman|frances|portugues|japones|danes|libanes|tailandes)(?:a|es|as)|"
+    r"israelies|iranies|iraquies|yemenies|saudies?"
+)
+FOREIGN_GEOGRAPHY = rf"(?:{COUNTRIES}|{FOREIGN_PLACES})"
+FOREIGN_TOPIC = re.compile(rf"\b(?:{FOREIGN_GEOGRAPHY}|{FOREIGN_PEOPLE}|{FOREIGN_DEMONYMS})\b")
+EXTERNAL_EVENTS = re.compile(
+    rf"\b(?:gobierno|president[ea]|mandatari[oa]|congreso|parlamento|senado|primer ministro|canciller|embajada|"
+    rf"elecciones|comicios|intervencion|guerra|operacion|ataques?|conflicto|crisis|acuerdo|sanciones|protestas) "
+    rf"(?:de(?:l| la| los| las)?|en|contra|con) (?:{FOREIGN_GEOGRAPHY}|{FOREIGN_PEOPLE})\b"
+)
+WORLD_AFFAIRS = re.compile(
+    r"\b(?:otan|mercosur|politica exterior|union europea|foro economico mundial|"
+    r"relaciones (?:internacionales|diplomaticas)|acuerdo bilateral|gabinete binacional|cumbre (?:mundial|regional)|"
+    r"consejo de seguridad de la onu|organizacion de estados americanos)\b"
+)
+CROSS_BORDER = re.compile(
+    r"\b(?:extradit\w*|extradicion|repatri\w*|bilateral(?:es)?|binacional(?:es)?|visita de estado|"
+    r"cumbre|asilo|refugio|frontera|diplomaci\w*|diplomatic[oa]s?|embajad\w*|cooperacion)\b"
+)
+LOCAL_TOPIC = re.compile(
+    r"\b(?:bolivia|bolivian[oa]s?|cochabamba|santa cruz|tarija|el alto|chuquisaca|beni|potosi|oruro|pando|"
+    r"sucre|ciudad de la paz|rodrigo paz|edmand? lara|medinaceli|achacollo|roger mariaca|"
+    r"ypfb|comibol|felcn|aben|cainco|palmasola|gobierno boliviano|tribunal supremo electoral|directiva del senado)\b"
+)
+LOCAL_PLACES = re.compile(r"\ben (?:bolivia|cochabamba|santa cruz|tarija|el alto|chuquisaca|beni|potosi|oruro|"
+                          r"pando|sucre|ciudad de la paz|palmasola)\b")
+INCIDENTAL_REFERENCE = re.compile(
+    r"\b(?:segun|en comparacion con|a diferencia de|al igual que|por ejemplo|similar a|por encima de|por debajo de|"
+    r"formad[oa]s? en el extranjero|estudiaron en)\b"
+)
+COUNTRY_IN_NAME = re.compile(rf"\b(?:calle|avenida|plaza|unidad educativa|barrio) {FOREIGN_GEOGRAPHY}\b")
+LOCATION_NAME_CASE = re.compile(r"\b(?:La Paz|LA PAZ)\b")
+IRAN_AS_VERB = re.compile(r"\birán\b|\bIrán a (?:los?|las?|un[ao]?)\b")
+FOREIGN_MENTION_PREFIX = re.compile(r"\b(?:a|al|en|de|del|desde|hacia|para) $")
+
+
+def topic_text(text):
+    text = LOCATION_NAME_CASE.sub("ciudad de La Paz", unescape(text or ""))
+    return " ".join(normalize(IRAN_AS_VERB.sub("", text)).split())
+
+
+def foreign_focus(text):
+    text = INCIDENTAL_REFERENCE.split(text, maxsplit=1)[0]
+    text = COUNTRY_IN_NAME.sub("", text)
+    if WORLD_AFFAIRS.search(text) or EXTERNAL_EVENTS.search(text):
+        return True
+    foreign = FOREIGN_TOPIC.search(text)
+    if not foreign:
+        return False
+    local = LOCAL_TOPIC.search(text)
+    return not local or CROSS_BORDER.search(text) is not None or (
+        foreign.start() < local.start() and not LOCAL_PLACES.search(text)
+        and not FOREIGN_MENTION_PREFIX.search(text[:foreign.start()])
+    )
+
+
+def assess_topic(article, base_topic):
+    topic = base_topic
+    if base_topic != "Internacional":
+        title = topic_text(article.get("title"))
+        subtitle = opening_sentences(article.get("subtitle"))
+        lead = opening_sentences(article.get("text"))
+        local_subtitle = any(LOCAL_TOPIC.search(line) for line in subtitle)
+        if foreign_focus(title) or (
+            not LOCAL_TOPIC.search(title) and (
+                any(foreign_focus(line) for line in subtitle) or (not local_subtitle and any(foreign_focus(line) for line in lead))
+            )
+        ):
+            topic = "Internacional"
+    return {"topic": topic, "baseTopic": base_topic, "topicVersion": TOPIC_VERSION}
+
+
+def opening_sentences(text):
+    return [topic_text(line) for line in SENTENCE_END.split((text or "")[:1200].strip(), maxsplit=2)[:2]]
 
 SENTIMENT_RULES = json.loads(Path(__file__).with_name("sentimiento.json").read_text(encoding="utf-8"))
 SENTIMENT_VERSION = 3
@@ -322,12 +425,13 @@ def annotate(article, section_hint):
     topic = next((name for name, pattern in SECTIONS.items() if matches(pattern, section)), None)
     if topic in (None, "Coyuntura"):
         topic = next((name for name, pattern in TOPIC_WORDS.items() if matches(pattern, short)), topic)
-    if topic is None:
+    assignment = assess_topic(article, topic)
+    if assignment["topic"] is None:
         return None
 
-    fields = {**article, "topic": topic}
+    fields = {**article, **assignment}
     return {
-        "topic": topic,
+        **assignment,
         **assess_actors(fields),
         **assess_tone(fields),
     }

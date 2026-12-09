@@ -191,13 +191,19 @@ export function getCorpusOverview({ articles, sources = [], actors = {} }, filte
       (!keywords.length || keywords.every(word => headlineWords(article).has(word)));
   });
 
+  const newsMatches = filters.polarity ? matches.filter(article =>
+    article.sentiment === filters.polarity &&
+    (!filters.sentimentTopic || article.topic === filters.sentimentTopic) &&
+    (!filters.sentimentSubtopic || (article.subtopic ?? 'Otros asuntos') === filters.sentimentSubtopic)
+  ) : matches;
   const start = (filters.page - 1) * limit;
 
   return {
     window: availableWindow,
     facets,
     total: matches.length,
-    articles: matches.slice(start, start + limit),
+    newsTotal: newsMatches.length,
+    articles: newsMatches.slice(start, start + limit),
     analytics: summarize(matches, days, actors),
   };
 }

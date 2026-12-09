@@ -6,14 +6,14 @@ import '@fontsource-variable/newsreader';
 import { Filters } from './components/Filters.jsx';
 import { News } from './components/News.jsx';
 import { Analytics } from './components/Analytics.jsx';
-import { DEFAULT_FILTERS, getOverview, PAGE_SIZE } from './data/observatory.js';
+import { DEFAULT_FILTERS, DEFAULT_SENTIMENT, getOverview, PAGE_SIZE } from './data/observatory.js';
 import { formatWindow } from './format.js';
 import './styles.css';
 
 const emptyFacets = { sources: [], topics: [] };
 
 function App() {
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...DEFAULT_SENTIMENT });
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -26,7 +26,7 @@ function App() {
     const timer = window.setTimeout(async () => {
       try {
         const data = await getOverview(filters, controller.signal);
-        if (!controller.signal.aborted) setSnapshot({ data, page: filters.page, department: filters.department });
+        if (!controller.signal.aborted) setSnapshot({ data, filters });
       } catch {
         if (!controller.signal.aborted) setError('No se pudo cargar la cobertura. Vuelve a intentarlo.');
       } finally {
@@ -47,6 +47,10 @@ function App() {
 
   function updatePeriod({ days = '', from = '', to = '' }) {
     setFilters(current => ({ ...current, days, from, to, page: 1 }));
+  }
+
+  function updateSentiment(polarity = '', sentimentTopic = '', sentimentSubtopic = '') {
+    setFilters(current => ({ ...current, polarity, sentimentTopic, sentimentSubtopic, page: 1 }));
   }
 
   return (
@@ -77,7 +81,7 @@ function App() {
 
       <main className="shell" id="contenido">
         <Filters filters={filters} facets={overview?.facets ?? emptyFacets} onChange={updateFilter} onPeriodChange={updatePeriod}
-          onClear={() => setFilters(DEFAULT_FILTERS)} />
+          onClear={() => setFilters(current => ({ ...current, ...DEFAULT_FILTERS }))} />
 
         {error && <div className="load-message" role="alert">
           {error} <button type="button" onClick={() => setRetry(value => value + 1)}>Reintentar</button>
@@ -86,9 +90,10 @@ function App() {
         {overview && !error && (
           <div className="workspace" aria-busy={loading}>
             <Analytics analytics={overview.analytics} total={overview.total}
-              onTopic={topic => updateFilter('topic', topic)} onTerm={term => updateFilter('q', term)} />
-            <News articles={overview.articles} total={overview.total} page={snapshot.page} pageSize={PAGE_SIZE}
-              department={snapshot.department}
+              onTopic={topic => updateFilter('topic', topic)} onTerm={term => updateFilter('q', term)}
+              sentimentFilter={filters} onSentiment={updateSentiment} />
+            <News articles={overview.articles} total={overview.newsTotal ?? overview.total} page={snapshot.filters.page} pageSize={PAGE_SIZE}
+              department={snapshot.filters.department} sentimentFilter={snapshot.filters} onClearSentiment={() => updateSentiment()}
               onPage={page => setFilters(current => ({ ...current, page }))} />
           </div>
         )}

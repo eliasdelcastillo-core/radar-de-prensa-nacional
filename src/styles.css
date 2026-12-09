@@ -308,8 +308,11 @@ ul { padding: 0; list-style: none; }
 .analysis-tabs button[aria-selected="true"] { border-color: var(--navy); color: var(--surface); background: var(--navy); }
 .analysis-tabs svg { flex: none; }
 .analysis-panel:not([hidden]) { display: grid; gap: 12px; padding-top: 19px; }
+.analysis-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 7px 12px; }
 .analysis-heading h3 { font: 640 31px/1.05 var(--serif); letter-spacing: -.027em; }
 .analysis-heading p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.news-sentiment { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 9px 0; font-size: 12px; }
+.news-sentiment > span { color: var(--muted); font-weight: 650; }
 .analysis-card {
   min-width: 0;
   padding: 15px;

@@ -145,23 +145,35 @@ function Actors({ analytics }) {
   );
 }
 
-function Sentiment({ analytics, total }) {
-  const [selection, setSelection] = useState('');
+function Sentiment({ analytics, total, sentimentFilter, onSentiment }) {
   if (!analytics.sentiment) return <NoData />;
   const { counts, emotions, breakdown = {}, headlineOnly = 0 } = analytics.sentiment;
   const classified = sumPolarity(counts);
+  const { polarity: selectedPolarity, sentimentTopic, sentimentSubtopic } = sentimentFilter;
+  const selection = sentimentSubtopic ? selectedPolarity + JSON.stringify([sentimentTopic, sentimentSubtopic]) : selectedPolarity;
   const views = [{ value: '', label: 'Todas las polaridades', emotions, count: classified }];
   for (const polarity of POLARITY) {
     const group = breakdown[polarity];
     if (!group) continue;
     const label = POLARITY_LABELS[polarity];
-    views.push({ value: polarity, label: `${label} · Todos los subtemas`, emotions: group.emotions, count: counts[polarity] });
+    views.push({ value: polarity, polarity, label: `${label} · Todos los subtemas`, emotions: group.emotions, count: counts[polarity] });
     for (const subtopic of group.subtopics) {
-      views.push({ value: subtopic.id, label: `${label} · ${subtopic.topic} · ${subtopic.label}`,
+      views.push({ value: subtopic.id, polarity, topic: subtopic.topic, subtopic: subtopic.label,
+        label: `${label} · ${subtopic.topic} · ${subtopic.label}`,
         emotions: subtopic.emotions, count: subtopic.count });
     }
   }
-  const current = views.find(({ value }) => value === selection) ?? views[0];
+  if (selection && !views.some(({ value }) => value === selection)) {
+    views.push({ value: selection, polarity: selectedPolarity, topic: sentimentTopic, subtopic: sentimentSubtopic,
+      label: [POLARITY_LABELS[selectedPolarity], sentimentTopic, sentimentSubtopic].filter(Boolean).join(' · '),
+      emotions: [], count: 0 });
+  }
+  const current = views.find(({ value }) => value === selection);
+
+  function selectSentiment(value) {
+    const { polarity, topic, subtopic } = views.find(view => view.value === value);
+    onSentiment(polarity, topic, subtopic);
+  }
   return (
     <>
       <section className="analysis-card">
@@ -179,12 +191,12 @@ function Sentiment({ analytics, total }) {
             <RankedList title={`Subtemas de polaridad ${POLARITY_LABELS[polarity].toLowerCase()}`}
               items={(breakdown[polarity]?.subtopics ?? []).map(subtopic => ({
                 ...subtopic, type: analytics.topicCount > 1 ? subtopic.topic : undefined,
-              }))} selectedId={current.value} onSelect={setSelection} />
+              }))} selectedId={current.value} onSelect={selectSentiment} />
           </div>
         ))}
       </div>
       <RankedList title="Emociones predominantes" items={current.emotions} accent>
-        <MeasureSelect label="Consultar emociones por polaridad o subtema" value={current.value} options={views} onChange={setSelection} />
+        <MeasureSelect label="Consultar emociones y noticias por polaridad o subtema" value={current.value} options={views} onChange={selectSentiment} />
         <p className="chart-note" role="status">{formatNumber(current.count)} {current.count === 1 ? 'publicación' : 'publicaciones'} en esta selección.</p>
       </RankedList>
       <SentimentTrend daily={analytics.daily} />
@@ -203,14 +215,26 @@ const dimensions = [
     description: 'Consulta la polaridad del texto y selecciona un subtema para ver sus emociones predominantes.' },
 ];
 
-export function Analytics({ analytics, total, onTopic, onTerm }) {
+export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, onSentiment }) {
   const [active, setActive] = useState(0);
+  const [visited, setVisited] = useState([0]);
+  const [resets, setResets] = useState({});
   const tabs = useRef(null);
   const metrics = [
     { label: 'Publicaciones', value: total },
     { label: 'Medios', value: analytics.sourceCount },
     { label: 'Temas', value: analytics.topicCount },
   ];
+
+  function selectTab(index) {
+    setActive(index);
+    setVisited(previous => previous.includes(index) ? previous : [...previous, index]);
+  }
+
+  function resetModule(id) {
+    setResets(previous => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }));
+    if (id === 'sentimiento') onSentiment();
+  }
 
   function moveTab(event) {
     const last = dimensions.length - 1;
@@ -223,7 +247,7 @@ export function Analytics({ analytics, total, onTopic, onTerm }) {
       default: return;
     }
     event.preventDefault();
-    setActive(next);
+    selectTab(next);
     tabs.current.children[next].focus();
   }
 
@@ -245,7 +269,7 @@ export function Analytics({ analytics, total, onTopic, onTerm }) {
       <div className="analysis-tabs" role="tablist" aria-label="Dimensiones analíticas" ref={tabs} onKeyDown={moveTab}>
         {dimensions.map(({ id, tab, icon: Icon }, index) => (
           <button type="button" role="tab" key={id} id={'tab-' + id} aria-controls={'panel-' + id}
-            aria-selected={active === index} tabIndex={active === index ? 0 : -1} onClick={() => setActive(index)}>
+            aria-selected={active === index} tabIndex={active === index ? 0 : -1} onClick={() => selectTab(index)}>
             <Icon size={16} aria-hidden="true" />{tab}
           </button>
         ))}
@@ -253,13 +277,17 @@ export function Analytics({ analytics, total, onTopic, onTerm }) {
       {dimensions.map(({ id, title, description, View }, index) => (
         <section className="analysis-panel" role="tabpanel" key={id} id={'panel-' + id}
           aria-labelledby={'tab-' + id} tabIndex={0} hidden={active !== index}>
-          {active === index && (
+          {visited.includes(index) && (
             <>
               <header className="analysis-heading">
-                <h3>{title}</h3>
-                <p>{description}</p>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                </div>
+                <button type="button" className="reset" onClick={() => resetModule(id)}>Reiniciar módulo</button>
               </header>
-              <View analytics={analytics} total={total} onTopic={onTopic} onTerm={onTerm} />
+              <View key={resets[id] ?? 0} analytics={analytics} total={total} onTopic={onTopic} onTerm={onTerm}
+                sentimentFilter={sentimentFilter} onSentiment={onSentiment} />
             </>
           )}
         </section>

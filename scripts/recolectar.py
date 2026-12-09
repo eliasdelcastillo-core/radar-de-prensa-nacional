@@ -20,8 +20,8 @@ from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree
 
 from adjetivos import article_adjectives
-from clasificar import (ACTOR_CATALOG, ACTOR_VERSION, SENTIMENT_VERSION, agenda_subtopics, annotate,
-                        assess_actors, assess_tone, department_mentions)
+from clasificar import (ACTOR_CATALOG, ACTOR_VERSION, SENTIMENT_VERSION, TOPIC_VERSION, agenda_subtopics, annotate,
+                        assess_actors, assess_tone, assess_topic, department_mentions)
 from paginas import BOLIVIA, Page, article_from_page, clean, date_value, host_key, public_url, url_date
 
 
@@ -450,11 +450,20 @@ def write_json(path, payload):
             Path(file_name).unlink(missing_ok=True)
 
 
+def refresh_annotations(article, force=False):
+    previous_topic = article.get("topic")
+    if force or article.get("topicVersion") != TOPIC_VERSION:
+        article.update(assess_topic(article, article.get("baseTopic", previous_topic)))
+    changed_topic = previous_topic != article.get("topic")
+    if force or changed_topic or article.get("sentimentVersion") != SENTIMENT_VERSION:
+        article.update(assess_tone(article))
+    if force or changed_topic or article.get("actorVersion") != ACTOR_VERSION:
+        article.update(assess_actors(article))
+
+
 def public_article(article):
-    if article.get("sentimentVersion") != SENTIMENT_VERSION:
-        article = {**article, **assess_tone(article)}
-    if article.get("actorVersion") != ACTOR_VERSION:
-        article = {**article, **assess_actors(article)}
+    article = article.copy()
+    refresh_annotations(article)
     visible = ("id", "sourceId", "source", "url", "title", "publishedAt", "datePrecision",
                "topic", "actors", "sentiment", "emotions", "subtopic", "sentimentSource")
     return {
@@ -482,17 +491,13 @@ def save_run(args, start, end, all_sources, reports, received):
         previous = merged.get(key, {})
         improved = {field: value for field, value in article.items() if value is not None}
         updated = {**previous, **improved, "collectedAt": previous.get("collectedAt", article["collectedAt"])}
-        updated.update(assess_tone(updated))
-        updated.update(assess_actors(updated))
+        refresh_annotations(updated, force=True)
         updated["departmentMentions"] = department_mentions(updated)
         merged[key] = updated
     if not merged:
         return 0
     for article in merged.values():
-        if article.get("sentimentVersion") != SENTIMENT_VERSION:
-            article.update(assess_tone(article))
-        if article.get("actorVersion") != ACTOR_VERSION:
-            article.update(assess_actors(article))
+        refresh_annotations(article)
         if "departmentMentions" not in article:
             article["departmentMentions"] = department_mentions(article)
     corpus = {
@@ -534,7 +539,7 @@ def main():
             parser.error("El corpus privado no contiene publicaciones en el formato esperado.")
         for article in corpus["articles"]:
             article["departmentMentions"] = department_mentions(article)
-            article.update(assess_tone(article))
+            refresh_annotations(article, force=True)
         write_json(args.public_output, projection(corpus))
         print(f"{len(corpus['articles'])} publicaciones en la proyección pública")
         return 0
@@ -543,8 +548,7 @@ def main():
             parser.error("--assess-existing actúa sobre el corpus guardado y no admite filtros de recolección.")
         corpus = json.loads(args.output.read_text(encoding="utf-8"))
         for article in corpus["articles"]:
-            article.update(assess_tone(article))
-            article.update(assess_actors(article))
+            refresh_annotations(article, force=True)
         corpus["actors"] = ACTOR_CATALOG
         corpus["generatedAt"] = datetime.now(BOLIVIA).isoformat()
         write_json(args.output, corpus)
