@@ -3,6 +3,7 @@ import { actorView, agendaTopic, reportAdjectives, reportListLimit, sentimentVie
 import { coverageTrend, polarityColors, sentimentTrend } from '../data/trendData.js';
 import { formatNumber, formatPercent, formatPointChange, formatWindow } from '../format.js';
 import { createReportLayout } from './reportLayout.js';
+import { loadReportFonts } from './pdfDocument.js';
 
 const timeZone = 'America/La_Paz';
 const timestamp = new Intl.DateTimeFormat('es-BO', { timeZone, dateStyle: 'long', timeStyle: 'short', hourCycle: 'h23' });
@@ -142,7 +143,8 @@ export function createRadarReport({ analytics, total, filters, selections, creat
   return report.toBlob();
 }
 
-export function downloadRadarReport(input) {
+export async function downloadRadarReport(input) {
+  await loadReportFonts();
   const href = URL.createObjectURL(createRadarReport(input));
   const anchor = document.createElement('a');
   anchor.href = href;

@@ -4,6 +4,23 @@ export const oficio = { width: 216 * 72 / 25.4, height: 330 * 72 / 25.4 };
 const windows1252 = '€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ';
 const number = value => Number(value.toFixed(3));
 const hexByte = value => value.toString(16).padStart(2, '0');
+const family = 'Radar Times New Roman';
+let fontLoad;
+
+export function loadReportFonts() {
+  fontLoad ??= Promise.all([
+    new FontFace(family, 'local("Times New Roman"), local("TimesNewRomanPSMT")', { weight: '400' }),
+    new FontFace(family, 'local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT")', { weight: '700' }),
+  ].map(face => face.load())).then(faces => {
+    for (const face of faces) document.fonts.add(face);
+  }).catch(() => {
+    fontLoad = undefined;
+    const error = new Error('Para descargar el PDF, Times New Roman debe estar disponible en este dispositivo.');
+    error.name = 'ReportFontError';
+    throw error;
+  });
+  return fontLoad;
+}
 
 function pdfText(value) {
   let hex = '';
@@ -22,12 +39,42 @@ function color(hex) {
 }
 
 function font(size, bold) {
-  return `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
+  return `${bold ? 'bold ' : ''}${size}px "${family}"`;
+}
+
+function encodeMask(pixels, width, height) {
+  const stride = Math.ceil(width / 8);
+  const packed = new Uint8Array(stride * height);
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++) {
+      if (pixels[(row * width + col) * 4 + 3] >= 128) packed[row * stride + (col >> 3)] |= 128 >> (col % 8);
+    }
+  }
+  function run(start) {
+    let end = start + 1;
+    while (end < packed.length && end - start < 128 && packed[end] === packed[start]) end++;
+    return end - start;
+  }
+  let hex = '';
+  for (let start = 0; start < packed.length;) {
+    const count = run(start);
+    if (count >= 3) {
+      hex += hexByte(257 - count) + hexByte(packed[start]);
+      start += count;
+    } else {
+      let end = start + 1;
+      while (end < packed.length && end - start < 128 && run(end) < 3) end++;
+      hex += hexByte(end - start - 1);
+      for (; start < end; start++) hex += hexByte(packed[start]);
+    }
+  }
+  return hex + '80>';
 }
 
 export function createPdf() {
   const { width, height } = oficio;
   const pages = [];
+  const masks = new Map();
   const measuring = document.createElement('canvas').getContext('2d');
   const prepared = value => String(value).normalize('NFC').replace(/[‐‑‒–—−]/g, '-').replace(/\s/g, ' ');
   const vertical = top => number(height - top);
@@ -39,41 +86,45 @@ export function createPdf() {
   }
 
   function newPage() {
-    page = { commands: [], images: [] };
+    page = { commands: [], images: new Set() };
     pages.push(page);
   }
 
   function drawText(value, x, baseline, { size = 10, bold = false, ink = '#18283e', align = 'left' } = {}) {
     const text = prepared(value);
+    if (!text.trim()) return;
     const textWidth = measure(text, size, bold);
     const left = number(x - (align === 'right' ? textWidth : align === 'center' ? textWidth / 2 : 0));
-    const encoded = pdfText(text);
-    if (encoded !== null) {
-      page.commands.push(`BT /${bold ? 'B' : 'R'} ${size} Tf ${color(ink)} rg 1 0 0 1 ${left} ${vertical(baseline)} Tm <${encoded}> Tj ET`);
-      return;
+    const key = JSON.stringify([text, size, bold]);
+    const zoom = 6;
+    const inset = 2;
+    const maskBaseline = size + inset;
+    let mask = masks.get(key);
+    if (!mask) {
+      // La máscara conserva la apariencia de la fuente local al abrir el PDF en otro equipo.
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil((textWidth + 2 * inset) * zoom);
+      canvas.height = Math.ceil((size * 1.45 + inset) * zoom);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.scale(zoom, zoom);
+      ctx.font = font(size, bold);
+      ctx.fillText(text, inset, maskBaseline);
+      const { width, height } = canvas;
+      mask = { name: 'Image' + (masks.size + 1), hex: encodeMask(ctx.getImageData(0, 0, width, height).data, width, height), width, height };
+      masks.set(key, mask);
     }
+    page.images.add(mask);
+    const targetHeight = mask.height / zoom;
+    page.commands.push(`q ${color(ink)} rg ${number(mask.width / zoom)} 0 0 ${number(targetHeight)} ${number(left - inset)} ${vertical(baseline - maskBaseline + targetHeight)} cm /${mask.name} Do Q`);
 
-    // Conserva los caracteres fuera de WinAnsi en los filtros y los términos del corpus.
-    const canvas = document.createElement('canvas');
-    const zoom = 4;
-    canvas.width = Math.ceil((textWidth + 2) * zoom);
-    canvas.height = Math.ceil(size * 1.5 * zoom);
-    const ctx = canvas.getContext('2d', { alpha: false });
-    ctx.scale(zoom, zoom);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width / zoom, canvas.height / zoom);
-    ctx.font = font(size, bold);
-    ctx.fillStyle = ink;
-    ctx.fillText(text, 0, size);
-    const jpeg = atob(canvas.toDataURL('image/jpeg', 0.97).split(',')[1]);
-    let hex = '';
-    for (const byte of jpeg) hex += hexByte(byte.charCodeAt(0));
-    let actualText = 'feff';
-    for (let index = 0; index < text.length; index++) actualText += text.charCodeAt(index).toString(16).padStart(4, '0');
-    const name = 'Image' + (page.images.length + 1);
-    page.images.push({ name, hex: hex + '>', width: canvas.width, height: canvas.height });
-    const targetHeight = canvas.height / zoom;
-    page.commands.push(`/Span << /ActualText <${actualText}> >> BDC q ${number(canvas.width / zoom)} 0 0 ${number(targetHeight)} ${left} ${vertical(baseline - size + targetHeight)} cm /${name} Do Q EMC`);
+    const encoded = pdfText(text);
+    if (encoded === null) {
+      let actualText = 'feff';
+      for (let index = 0; index < text.length; index++) actualText += text.charCodeAt(index).toString(16).padStart(4, '0');
+      page.commands.push(`/Span << /ActualText <${actualText}> >> BDC`);
+    }
+    page.commands.push(`BT /${bold ? 'B' : 'R'} ${size} Tf 3 Tr 1 0 0 1 ${left} ${vertical(baseline)} Tm <${encoded ?? '20'}> Tj ET`);
+    if (encoded === null) page.commands.push('EMC');
   }
 
   function line(x1, y1, x2, y2, ink, thickness = 1) {
@@ -105,15 +156,18 @@ export function createPdf() {
     const stream = (body, settings = '') => `<< /Length ${body.length} ${settings} >>\nstream\n${body}\nendstream`;
     add('<< /Type /Catalog /Pages 2 0 R /Lang (es-BO) >>');
     add('');
-    add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-    add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    add('<< /Type /Font /Subtype /Type1 /BaseFont /TimesNewRomanPSMT /Encoding /WinAnsiEncoding >>');
+    add('<< /Type /Font /Subtype /Type1 /BaseFont /TimesNewRomanPS-BoldMT /Encoding /WinAnsiEncoding >>');
     const info = add('<< /Title (Reporte - Radar de Prensa Nacional) /Creator (Radar de Prensa Nacional) >>');
+    const imageObjects = new Map();
     const children = pages.map((current, index) => {
       page = current;
       footer(index + 1, pages.length);
-      const images = current.images.map(({ name, hex, width, height }) => {
-        const image = add(stream(hex, `/Type /XObject /Subtype /Image /Filter [/ASCIIHexDecode /DCTDecode] /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8`));
-        return `/${name} ${image} 0 R`;
+      const images = [...current.images].map(({ name, hex, width, height }) => {
+        if (!imageObjects.has(name)) {
+          imageObjects.set(name, add(stream(hex, `/Type /XObject /Subtype /Image /ImageMask true /Decode [1 0] /Filter [/ASCIIHexDecode /RunLengthDecode] /Width ${width} /Height ${height} /BitsPerComponent 1`)));
+        }
+        return `/${name} ${imageObjects.get(name)} 0 R`;
       });
       const content = add(stream(current.commands.join('\n')));
       const resources = `/Font << /R 3 0 R /B 4 0 R >> /XObject << ${images.join(' ')} >>`;

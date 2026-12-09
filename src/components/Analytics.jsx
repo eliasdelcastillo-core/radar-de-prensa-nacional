@@ -217,7 +217,7 @@ export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, 
   const [resets, setResets] = useState({});
   const [selections, setSelections] = useState(defaultSelections);
   const [exporting, setExporting] = useState(false);
-  const [reportError, setReportError] = useState(false);
+  const [reportError, setReportError] = useState('');
   const tabs = useRef(null);
   const metrics = [
     { label: 'Publicaciones', value: total },
@@ -242,12 +242,12 @@ export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, 
 
   async function downloadReport() {
     setExporting(true);
-    setReportError(false);
+    setReportError('');
     try {
       const { downloadRadarReport } = await import('../report/radarReport.js');
-      downloadRadarReport({ analytics, total, filters: reportFilters, selections, createdAt: new Date() });
-    } catch {
-      setReportError(true);
+      await downloadRadarReport({ analytics, total, filters: reportFilters, selections, createdAt: new Date() });
+    } catch (error) {
+      setReportError(error?.name === 'ReportFontError' ? error.message : 'No se pudo generar el PDF. Vuelve a intentarlo.');
     } finally {
       setExporting(false);
     }
@@ -279,7 +279,7 @@ export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, 
           </button>
         </div>
       </div>
-      {reportError && <p className="report-error" role="alert">No se pudo generar el PDF. Vuelve a intentarlo.</p>}
+      {reportError && <p className="report-error" role="alert">{reportError}</p>}
       <div className="module-divider" />
       <dl className="metrics">
         {metrics.map(({ label, value }) => (
