@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 
 from adjetivos import article_adjectives
-from clasificar import SENTIMENT_VERSION, agenda_subtopics, annotate, assess_tone, department_mentions
+from clasificar import ACTOR_CATALOG, SENTIMENT_VERSION, agenda_subtopics, annotate, assess_actors, assess_tone, department_mentions
 from paginas import Page, article_from_page, date_value, public_url, url_date
 from recolectar import discover_lists, discover_wordpress_posts, projection, rss_records
 
@@ -37,8 +37,32 @@ class ArticleTest(unittest.TestCase):
         self.assertNotIn("Contenido ajeno", article["text"])
         analysis = annotate(article, "politica")
         self.assertEqual(analysis["topic"], "Política")
-        self.assertEqual(analysis["actors"], ["rodrigo-paz", "ejecutivo"])
+        self.assertEqual(analysis["actors"], ["rodrigo-paz", "ejecutivo", "dirigentes"])
         self.assertIsNone(analysis["sentiment"])
+
+    def test_actor_aliases_in_editorial_fields(self):
+        article = {"title": "El Mandatario recibió a las senadoras y los diputados",
+                   "subtitle": "Lara informó que el Órgano Legislativo revisará el acuerdo",
+                   "text": "Edmand Lara y Rodrigo\u00a0Paz se reunieron con el Ejecutivo. Dirigentes de sindicatos, "
+                           "federaciones, asociaciones y confederaciones dialogaron con movimientos sociales."}
+        self.assertEqual(assess_actors(article)["actors"], list(ACTOR_CATALOG))
+        self.assertEqual(assess_actors({"title": "El vicepresidente de Bolivia se reunió con el Presidente"})["actors"],
+                         ["rodrigo-paz", "edman-lara"])
+        self.assertEqual(assess_actors({"title": "Rodrigo", "subtitle": "Paz y representantes"})["actors"],
+                         ["dirigentes"])
+
+    def test_actor_patterns_skip_unrelated_word_uses(self):
+        article = {"title": "El presidente de Chile viajó al estado Lara",
+                   "subtitle": "El vicepresidente de Diputados presentó un proyecto legislativo",
+                   "text": "El secretario ejecutivo habló de un movimiento telúrico, el ex presidente de Bolivia y la "
+                           "asociación entre los datos."}
+        self.assertEqual(assess_actors(article)["actors"], ["diputados"])
+        self.assertEqual(assess_actors({"topic": "Internacional", "title": "El mandatario boliviano viajó"})["actors"],
+                         ["rodrigo-paz"])
+        self.assertEqual(assess_actors({"topic": "Coyuntura", "title": "Acuerdo entre Irán y China",
+                                       "text": "El mandatario se refirió al acuerdo."})["actors"], [])
+        self.assertEqual(assess_actors({"title": "Acuerdo con transportistas", "text":
+                                       "El mandatario recibió a una delegación de Cochabamba."})["actors"], ["rodrigo-paz"])
 
     def test_list_metadata_and_private_projection(self):
         page = Page('<ku-card url="/politica/nota" created-at="29/11/2026 14:50"></ku-card>')
@@ -55,12 +79,13 @@ class ArticleTest(unittest.TestCase):
                              "actors": {"actor": actor}, "articles": [child], "lastRun": {"errors": []}})
         self.assertEqual(public["articles"], [{"id": "n1", "url": "https://example.test/nota",
                                                 "departmentMentions": {"Cochabamba": ["subtitle"], "Beni": ["text"]},
-                                                "topic": "Política", "actors": ["actor"],
+                                                "topic": "Política", "actors": [],
                                                 "sentiment": None, "emotions": [], "subtopic": "Otros asuntos",
                                                 "sentimentSource": "body", "adjectives": ["reservado"],
                                                 "subtopics": ["Otros asuntos"]}])
         self.assertEqual(public["sources"], [{key: source[key] for key in ("id", "name", "url")}])
-        self.assertEqual(public["actors"], {"actor": {"label": "Referente", "type": "Institución"}})
+        self.assertEqual(public["actors"], ACTOR_CATALOG)
+        self.assertTrue(all(set(actor) == {"label"} for actor in public["actors"].values()))
         self.assertNotIn("lastRun", public)
 
     def test_department_mentions_across_editorial_fields(self):

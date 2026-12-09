@@ -100,27 +100,48 @@ function summarizeSentiment(items) {
   };
 }
 
-function summarizeActors(items, actorCatalog) {
+function summarizeActorMentions(items, actors) {
   const byActor = new Map();
-  const byType = new Map();
   for (const article of items) {
-    const actors = [...new Set(article.actors ?? [])].filter(id => Object.hasOwn(actorCatalog, id));
-    for (const actor of actors) {
+    for (const actor of article.actors) {
       if (!byActor.has(actor)) byActor.set(actor, []);
       byActor.get(actor).push(article);
     }
-    for (const type of new Set(actors.map(actor => actorCatalog[actor].type))) {
-      if (!byType.has(type)) byType.set(type, []);
-      byType.get(type).push(article);
-    }
   }
-  const adjectives = notes => countLabels(notes, ({ adjectives }) => adjectives ?? []);
+  return actors.map(({ id, label }) => {
+    const notes = byActor.get(id) ?? [];
+    return { id, label, count: notes.length, topics: countTopics(notes) };
+  }).sort(byCount);
+}
+
+function summarizeActors(items, actorCatalog) {
+  const actors = Object.entries(actorCatalog).map(([id, { label }]) => ({ id, label }));
+  const articleMentions = items.flatMap(({ actors = [], topic, adjectives }) => {
+    const knownActors = [...new Set(actors)].filter(id => Object.hasOwn(actorCatalog, id));
+    return knownActors.length ? [{ topic, actors: knownActors, adjectives: adjectives ?? [] }] : [];
+  });
   return {
-    mentions: [...byActor].map(([id, notes]) => ({
-      id, ...actorCatalog[id], count: notes.length, topics: countTopics(notes),
-    })).sort(byCount),
-    adjectives: adjectives(items),
-    adjectivesByType: Object.fromEntries([...byType].map(([type, notes]) => [type, adjectives(notes)])),
+    mentions: summarizeActorMentions(articleMentions, actors),
+    adjectives: countLabels(items, ({ adjectives }) => adjectives ?? []),
+    articleMentions,
+  };
+}
+
+export function filterActorSummary({ mentions = [], adjectives = [], articleMentions = [] } = {}, actorId, query) {
+  const actors = actorId ? mentions.filter(({ id }) => id === actorId) : mentions;
+  const articles = actorId ? articleMentions.filter(article => article.actors.includes(actorId)) : articleMentions;
+  const candidates = actorId ? countLabels(articles, article => article.adjectives) : adjectives;
+  const normalize = value => value.toLocaleLowerCase('es').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  const term = normalize(query.trim());
+  if (!term) return { actors, adjectives: candidates };
+
+  const exact = candidates.filter(({ label }) => normalize(label) === term);
+  const matched = exact.length ? exact : candidates.filter(({ label }) => normalize(label).includes(term));
+  const labels = new Set(matched.map(({ label }) => label));
+  const matchingArticles = articles.filter(article => article.adjectives.some(label => labels.has(label)));
+  return {
+    actors: summarizeActorMentions(matchingArticles, actors).filter(({ count }) => count > 0),
+    adjectives: matched,
   };
 }
 

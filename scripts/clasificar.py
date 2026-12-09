@@ -54,19 +54,74 @@ def department_mentions(article):
     return locations
 
 
-ACTORS = {
-    "rodrigo-paz": ("Rodrigo Paz", "Autoridad", r"rodrigo paz(?: pereira)?"),
-    "edman-lara": ("Edman Lara", "Autoridad", r"edman lara(?: monta[nñ]o)?"),
-    "ejecutivo": ("Órgano Ejecutivo", "Institución", r"(?:organo|poder) ejecutivo|gobierno nacional|gobierno de (?:rodrigo )?paz"),
-    "legislativo": ("Órgano Legislativo", "Institución", r"(?:organo|poder) legislativo|asamblea legislativa(?: plurinacional)?"),
-    "electoral": ("Órgano Electoral", "Institución", r"organo electoral(?: plurinacional)?|tribunal supremo electoral|tse"),
-    "judicial": ("Órgano Judicial", "Institución", r"(?:organo|poder) judicial|tribunal supremo de justicia|tsj"),
-    "diputados": ("Diputados de la ALP", "Autoridad", r"diputad[oa]s?|camara de diputados"),
-    "senadores": ("Senadores de la ALP", "Autoridad", r"senador(?:a|es|as)?|camara de senadores"),
-    "sindicatos": ("Sindicatos", "Organización", r"sindicat(?:o|os|al|ales)|central obrera boliviana"),
-    "organizaciones-sociales": ("Organizaciones y movimientos sociales", "Organización", r"(?:organizaciones|movimientos|sectores) sociales"),
-    "dirigentes": ("Dirigentes y representantes sociales", "Actor social", r"dirigentes? (?:social(?:es)?|sindical(?:es)?|vecinal(?:es)?)|representantes? (?:de organizaciones|de sectores)"),
+ACTOR_VERSION = 1
+NON_NATIONAL_OFFICE = (
+    r"de (?!bolivia\b)|del (?!estado\b)|a cargo de|nato|la camara|interino|electo|civico|ejecutivo|"
+    r"estadounidense|norteamericano|espanol|brasileno|argentino|chileno|colombiano|"
+    r"peruano|ecuatoriano|venezolano|paraguayo|uruguayo|mexicano|ruso|frances|chino|checo|"
+    r"keniano|gambiano|nigeriano|irani|ucraniano|italiano|aleman|portugues|guatemalteco"
+)
+NATIONAL_OFFICE = r"(?:boliviano|de bolivia|del estado(?: plurinacional)?)"
+BOLIVIAN_CONTEXT = re.compile(
+    r"\b(?:bolivia|bolivian[oa]s?|la paz|santa cruz|cochabamba|beni|tarija|chuquisaca|potosi|oruro|pando|"
+    r"el alto|sucre|estado plurinacional|asamblea legislativa plurinacional|palacio quemado|casa grande del pueblo)\b"
+)
+OFFICE_TITLES = {
+    "rodrigo-paz": r"(?<!vice-)(?<!vice )(?<!vice\u2011)(?:presidente|mandatario)",
+    "edman-lara": r"(?<!primer )(?<!segundo )vice[-\u2011 ]?presidente",
 }
+ACTORS = {
+    "rodrigo-paz": ("Presidente / Rodrigo Paz / Mandatario", r"rodrigo paz"),
+    "edman-lara": ("Vicepresidente / Edman Lara / Lara",
+                   r"edmand? lara|(?<!estado )(?<!estado de )(?<!provincia de )(?<!municipio de )lara"),
+    "senadores": ("Senadores / Senadoras / Senador / Senadora", r"senador(?:a|es|as)?"),
+    "diputados": ("Diputados / Diputadas / Diputado / Diputada", r"diputad[oa]s?"),
+    "ejecutivo": ("Ejecutivo / Órgano Ejecutivo",
+                  r"(?:organo|poder) ejecutivo|(?<!secretario )(?<!secretaria )(?<!director )(?<!directora )"
+                  r"(?<!dirigente )(?<!presidente )(?<!comite )(?<!consejo )(?<!plan )"
+                  r"ejecutivo(?! (?:de |del (?!estado\b)))"),
+    "legislativo": ("Legislativo / Órgano Legislativo",
+                    r"(?:organo|poder) legislativo|(?<!proyecto )(?<!debate )(?<!proceso )(?<!organo )"
+                    r"(?<!trabajo )(?<!retraso )(?<!receso )(?<!periodo )(?<!tramite )legislativo"),
+    "sindicatos": ("Sindicato / Sindicatos / Federación / Federaciones / Asociación / Asociaciones / "
+                   "Confederación / Confederaciones",
+                   r"sindicatos?|(?:con)?federacion(?:es)?|asociacion(?:es)?(?! (?:entre|estadistica)\b)"),
+    "organizaciones-sociales": ("Movimiento / Movimientos / Movimiento Social / Movimientos Sociales",
+                                r"(?<!mucho )(?<!cada )(?<!sin )movimientos?(?! (?:de (?:precios|pasajeros|"
+                                r"viajeros|mercancias|tropas|personas)|teluricos?|tacticos?|comerciales?|"
+                                r"laterales?|bancarios?|migratorios?|distintos?)\b)"),
+    "dirigentes": ("Dirigente / Dirigentes / Representante / Representantes", r"dirigentes?|representantes?"),
+}
+ACTOR_CATALOG = {actor_id: {"label": label} for actor_id, (label, _) in ACTORS.items()}
+ACTOR_PATTERNS = {actor_id: re.compile(r"\b(?:" + pattern + r")\b") for actor_id, (_, pattern) in ACTORS.items()}
+OFFICE_PREFIX = r"(?<!ex )(?<!ex-)\b"
+OFFICE_LOCAL = {actor_id: re.compile(OFFICE_PREFIX + title + r" " + NATIONAL_OFFICE + r"\b")
+                for actor_id, title in OFFICE_TITLES.items()}
+OFFICE_UNQUALIFIED = {
+    actor_id: re.compile(OFFICE_PREFIX + title + r"\b(?! (?:" + NON_NATIONAL_OFFICE + r")\b)")
+    for actor_id, title in OFFICE_TITLES.items()
+}
+ACTOR_SPACES = re.compile(r"[^\S\r\n]+")
+
+
+def assess_actors(article):
+    title, subtitle, body = [ACTOR_SPACES.sub(" ", normalize(article.get(field) or ""))
+                             for field in ("title", "subtitle", "text")]
+    headline = title + "\n" + subtitle
+    text = headline + "\n" + body
+    office_context = text if BOLIVIAN_CONTEXT.search(text) else (
+        headline if article.get("topic") != "Internacional" else ""
+    )
+    actors = []
+    for actor_id, pattern in ACTOR_PATTERNS.items():
+        if pattern.search(text):
+            actors.append(actor_id)
+        elif actor_id in OFFICE_TITLES and (
+            OFFICE_LOCAL[actor_id].search(text) or
+            OFFICE_UNQUALIFIED[actor_id].search(office_context)
+        ):
+            actors.append(actor_id)
+    return {"actors": actors, "actorVersion": ACTOR_VERSION}
 
 SECTIONS = {
     "Política": r"politica|elecciones",
@@ -270,9 +325,9 @@ def annotate(article, section_hint):
     if topic is None:
         return None
 
-    text = normalize(" ".join((short, article["text"] or "")))
-    actors = [key for key, (_, _, pattern) in ACTORS.items() if matches(pattern, text)]
+    fields = {**article, "topic": topic}
     return {
-        "topic": topic, "actors": actors,
-        **assess_tone({**article, "topic": topic}),
+        "topic": topic,
+        **assess_actors(fields),
+        **assess_tone(fields),
     }

@@ -20,7 +20,8 @@ from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree
 
 from adjetivos import article_adjectives
-from clasificar import ACTORS, SENTIMENT_VERSION, agenda_subtopics, annotate, assess_tone, department_mentions
+from clasificar import (ACTOR_CATALOG, ACTOR_VERSION, SENTIMENT_VERSION, agenda_subtopics, annotate,
+                        assess_actors, assess_tone, department_mentions)
 from paginas import BOLIVIA, Page, article_from_page, clean, date_value, host_key, public_url, url_date
 
 
@@ -452,6 +453,8 @@ def write_json(path, payload):
 def public_article(article):
     if article.get("sentimentVersion") != SENTIMENT_VERSION:
         article = {**article, **assess_tone(article)}
+    if article.get("actorVersion") != ACTOR_VERSION:
+        article = {**article, **assess_actors(article)}
     visible = ("id", "sourceId", "source", "url", "title", "publishedAt", "datePrecision",
                "topic", "actors", "sentiment", "emotions", "subtopic", "sentimentSource")
     return {
@@ -467,10 +470,7 @@ def projection(corpus):
         "schemaVersion": corpus["schemaVersion"],
         "generatedAt": corpus["generatedAt"],
         "sources": [{key: source[key] for key in ("id", "name", "url")} for source in corpus["sources"]],
-        "actors": {
-            actor_id: {key: actor[key] for key in ("label", "type")}
-            for actor_id, actor in corpus["actors"].items()
-        },
+        "actors": ACTOR_CATALOG,
         "articles": [public_article(article) for article in corpus["articles"]],
     }
 
@@ -483,6 +483,7 @@ def save_run(args, start, end, all_sources, reports, received):
         improved = {field: value for field, value in article.items() if value is not None}
         updated = {**previous, **improved, "collectedAt": previous.get("collectedAt", article["collectedAt"])}
         updated.update(assess_tone(updated))
+        updated.update(assess_actors(updated))
         updated["departmentMentions"] = department_mentions(updated)
         merged[key] = updated
     if not merged:
@@ -490,6 +491,8 @@ def save_run(args, start, end, all_sources, reports, received):
     for article in merged.values():
         if article.get("sentimentVersion") != SENTIMENT_VERSION:
             article.update(assess_tone(article))
+        if article.get("actorVersion") != ACTOR_VERSION:
+            article.update(assess_actors(article))
         if "departmentMentions" not in article:
             article["departmentMentions"] = department_mentions(article)
     corpus = {
@@ -497,7 +500,7 @@ def save_run(args, start, end, all_sources, reports, received):
         "generatedAt": datetime.now(BOLIVIA).isoformat(),
         "lastRun": {"from": start.isoformat(), "to": end.isoformat(), "sources": reports},
         "sources": [{"id": source["id"], "name": source["name"], "url": source["home"]} for source in all_sources],
-        "actors": {key: {"label": name, "type": kind} for key, (name, kind, _) in ACTORS.items()},
+        "actors": ACTOR_CATALOG,
         "articles": sorted(merged.values(), key=lambda article: article["publishedAt"], reverse=True),
     }
     write_json(args.output, corpus)
@@ -541,6 +544,8 @@ def main():
         corpus = json.loads(args.output.read_text(encoding="utf-8"))
         for article in corpus["articles"]:
             article.update(assess_tone(article))
+            article.update(assess_actors(article))
+        corpus["actors"] = ACTOR_CATALOG
         corpus["generatedAt"] = datetime.now(BOLIVIA).isoformat()
         write_json(args.output, corpus)
         write_json(args.public_output, projection(corpus))

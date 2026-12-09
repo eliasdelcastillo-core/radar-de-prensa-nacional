@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compareTopics, coveragePeriods } from '../src/data/analysisPeriods.js';
-import { getCorpusOverview } from '../src/data/corpusOverview.js';
+import { filterActorSummary, getCorpusOverview } from '../src/data/corpusOverview.js';
 
 const articles = [
   { id: 1, title: 'Energía: obra en Cochabamba', source: 'Medio', topic: 'Economía', publishedAt: '2026-12-01',
     departmentMentions: { Cochabamba: ['title', 'text'] }, subtopics: ['Inversión', 'Energía'],
-    actors: ['ejecutivo'], adjectives: ['nuevo', 'grave', 'grave'] },
+    actors: ['ejecutivo', 'ejecutivo', 'diputados'], adjectives: ['nuevo', 'grave', 'grave'] },
   { id: 2, title: 'Obrero inicia tareas', summary: 'Energía en Cochabamba', source: 'Energía', topic: 'Economía',
     publishedAt: '2026-12-03', departmentMentions: { Cochabamba: ['text'] },
-    subtopics: ['Inversión'], adjectives: ['grave'] },
+    subtopics: ['Inversión'], adjectives: ['grave', 'nuevecito'] },
   { id: 3, title: 'Obra bloqueada por el paro', source: 'Medio', topic: 'Coyuntura', publishedAt: '2026-12-04',
-    departmentMentions: { Oruro: ['subtitle'] }, subtopic: 'Movilizaciones' },
+    departmentMentions: { Oruro: ['subtitle'] }, subtopic: 'Movilizaciones',
+    actors: ['ejecutivo'], adjectives: ['rápido', 'nuevecito'] },
 ];
-const corpus = { articles, actors: { ejecutivo: { label: 'Ejecutivo', type: 'Institución' } } };
+const corpus = { articles, actors: { ejecutivo: { label: 'Ejecutivo' }, diputados: { label: 'Diputados' } } };
 const defaults = { q: '', page: 1 };
 const overview = filters => getCorpusOverview(corpus, { ...defaults, ...filters }, 5);
 
@@ -31,8 +32,21 @@ test('agrega subtemas y adjetivos por publicación sin duplicados', () => {
   const { analytics } = overview({});
   assert.deepEqual(analytics.subtopics.Economía, [{ label: 'Inversión', count: 2 }, { label: 'Energía', count: 1 }]);
   assert.deepEqual(analytics.subtopics.Coyuntura, [{ label: 'Movilizaciones', count: 1 }]);
-  assert.deepEqual(analytics.actors.adjectives, [{ label: 'grave', count: 2 }, { label: 'nuevo', count: 1 }]);
-  assert.deepEqual(analytics.actors.adjectivesByType.Institución, [{ label: 'grave', count: 1 }, { label: 'nuevo', count: 1 }]);
+  assert.deepEqual(analytics.actors.adjectives, [
+    { label: 'grave', count: 2 }, { label: 'nuevecito', count: 2 }, { label: 'nuevo', count: 1 }, { label: 'rápido', count: 1 },
+  ]);
+});
+
+test('la búsqueda de adjetivos cruza actores y temas por publicación', () => {
+  const { actors } = overview({}).analytics;
+  assert.deepEqual(actors.mentions.map(({ id, count }) => [id, count]), [['ejecutivo', 2], ['diputados', 1]]);
+  assert.deepEqual(filterActorSummary(actors, '', 'GrAvE').actors.map(({ id, count, topics }) => [id, count, topics]), [
+    ['diputados', 1, [{ label: 'Economía', count: 1 }]], ['ejecutivo', 1, [{ label: 'Economía', count: 1 }]],
+  ]);
+  assert.deepEqual(filterActorSummary(actors, 'ejecutivo', 'NUE').actors.map(({ count }) => count), [2]);
+  assert.deepEqual(filterActorSummary(actors, 'ejecutivo', ' RAPIDO ').adjectives, [{ label: 'rápido', count: 1 }]);
+  assert.deepEqual(filterActorSummary(actors, 'diputados', 'rápido'), { actors: [], adjectives: [] });
+  assert.deepEqual(filterActorSummary(overview({ department: 'Oruro' }).analytics.actors, '', 'grave').actors, []);
 });
 
 test('evolución temática y cambios de agenda usan los mismos conteos y ventanas', () => {

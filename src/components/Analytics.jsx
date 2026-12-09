@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { BarChart3, ChartNoAxesCombined, Compass, MessageCircle, Network } from 'lucide-react';
 import { compareTopics, POLARITY, POLARITY_LABELS, sumPolarity } from '../data/analysisPeriods.js';
+import { filterActorSummary } from '../data/corpusOverview.js';
 import { formatNumber, formatPointChange, formatWindow } from '../format.js';
 import { CoverageTrend, MeasureSelect, PolarityChart, RankedList, SentimentTrend } from './AnalyticsCharts.jsx';
 
@@ -116,29 +117,27 @@ function NoData() {
 function Actors({ analytics }) {
   const [selection, setSelection] = useState('');
   const [query, setQuery] = useState('');
-  const { mentions = [], adjectives = [], adjectivesByType = {} } = analytics.actors ?? {};
-
-  const types = [...new Set(mentions.map(({ type }) => type))].sort((a, b) => a.localeCompare(b, 'es'));
-  const type = types.includes(selection) ? selection : '';
-  const actors = type ? mentions.filter(actor => actor.type === type) : mentions;
-  const words = type ? adjectivesByType[type] ?? [] : adjectives;
-  const withoutAccents = value => value.toLocaleLowerCase('es').normalize('NFD').replace(/\p{Diacritic}/gu, '');
-  const term = withoutAccents(query.trim());
-  const filtered = term ? words.filter(({ label }) => withoutAccents(label).includes(term)) : words;
+  const { mentions = [] } = analytics.actors ?? {};
+  const actorId = mentions.some(({ id }) => id === selection) ? selection : '';
+  const { actors, adjectives } = filterActorSummary(analytics.actors, actorId, query);
+  const options = [{ value: '', label: 'Todos los actores' }, ...mentions.map(({ id, label }) => ({ value: id, label }))];
 
   return (
     <>
-      {types.length > 0 && <MeasureSelect label="Tipo de actor" value={type} onChange={setSelection}
-        options={[{ value: '', label: 'Todos los tipos' }, ...types.map(label => ({ value: label, label }))]} />}
+      {mentions.length > 0 && <div className="actor-select">
+        <MeasureSelect label="Actor" value={actorId} onChange={setSelection} options={options} />
+      </div>}
       <div className="analysis-grid">
-        <RankedList title="Publicaciones que mencionan al actor" items={actors} />
-        <RankedList title="Adjetivos calificativos" items={filtered} accent scrollLabel="Adjetivos y publicaciones">
-          <p className="chart-note">Detectados en los titulares, subtítulos y cuerpos disponibles. Cada adjetivo cuenta una vez por publicación.</p>
-          {words.length > 0 && <label className="field measure-select">
+        <RankedList title="Publicaciones que mencionan al actor" items={actors} scrollLabel="Actores y publicaciones">
+          {query.trim() && <p className="chart-note">Publicaciones donde coinciden el actor y el adjetivo buscado.</p>}
+        </RankedList>
+        <RankedList title="Adjetivos calificativos" items={adjectives} accent scrollLabel="Adjetivos y publicaciones">
+          <p className="chart-note">Busca un adjetivo para ver en qué publicaciones aparece junto con los actores.</p>
+          <label className="field measure-select">
             <span>Buscar adjetivo</span>
             <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
-          </label>}
-          <p className="chart-note" role="status">{formatNumber(filtered.length)} {filtered.length === 1 ? 'adjetivo' : 'adjetivos'}.</p>
+          </label>
+          <p className="chart-note" role="status">{formatNumber(adjectives.length)} {adjectives.length === 1 ? 'adjetivo' : 'adjetivos'}.</p>
         </RankedList>
       </div>
       {actors.length > 0 && <ActorMatrix actors={actors} topics={analytics.topics} />}
