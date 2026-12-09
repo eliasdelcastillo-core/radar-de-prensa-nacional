@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compareTopics, coveragePeriods } from '../src/data/analysisPeriods.js';
+import { defaultSelections, reportAdjectives } from '../src/data/analysisSelections.js';
 import { filterActorSummary, getCorpusOverview } from '../src/data/corpusOverview.js';
+import { coverageTrend, sentimentTrend } from '../src/data/trendData.js';
 
 const articles = [
   { id: 1, title: 'Energía: obra en Cochabamba', source: 'Medio', topic: 'Economía', publishedAt: '2026-12-01',
@@ -83,4 +85,26 @@ test('filtra y pagina Noticias por polaridad, tema y subtema sin alterar los agr
   assert.equal(getPage({ polarity: '' }).newsTotal, 5);
   assert.equal(getPage({ department: 'Oruro' }).newsTotal, 0);
   assert.deepEqual(first.analytics.sentiment.counts, { positive: 4, negative: 1 });
+});
+
+test('la tabla y el gráfico respetan las series elegidas y comparten el denominador', () => {
+  const { analytics } = overview({});
+  const selection = { ...defaultSelections.agenda, grouping: 'day', selected: ['Coyuntura'] };
+  const thematic = coverageTrend(analytics, selection, true);
+  assert.deepEqual(thematic.columns, ['Período', 'Coyuntura']);
+  assert.deepEqual(thematic.lines[0].values, [0, null, 0, 1]);
+  assert.equal(thematic.rows.length, analytics.daily.length);
+  assert.equal(thematic.rows[1][1], '—');
+  assert.equal(coverageTrend(analytics, { ...defaultSelections.volumen, selected: [], showTotal: true }).lines[0].label, 'Total');
+  const tone = sentimentTrend(analytics.daily, 'day');
+  assert.equal(tone.countRows.length, thematic.rows.length);
+  assert.deepEqual(tone.lines[0].values, [null, null, null, null]);
+});
+
+test('los adjetivos del PDF conservan el orden elegido y el conteo del actor activo', () => {
+  const { actors } = overview({}).analytics;
+  assert.deepEqual(reportAdjectives(actors, 'diputados', ['nuevo', 'rápido']), [
+    { label: 'nuevo', count: 1 }, { label: 'rápido', count: 0 },
+  ]);
+  assert.deepEqual(reportAdjectives(actors, 'diputados', null), [{ label: 'grave', count: 1 }, { label: 'nuevo', count: 1 }]);
 });

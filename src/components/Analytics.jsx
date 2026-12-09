@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { BarChart3, ChartNoAxesCombined, Compass, MessageCircle, Network } from 'lucide-react';
+import { BarChart3, ChartNoAxesCombined, Compass, Download, MessageCircle, Network, X } from 'lucide-react';
 import { compareTopics, POLARITY, POLARITY_LABELS, sumPolarity } from '../data/analysisPeriods.js';
-import { filterActorSummary } from '../data/corpusOverview.js';
+import { actorView, agendaTopic, defaultSelections, reportAdjectives, reportListLimit, sentimentViews } from '../data/analysisSelections.js';
 import { formatNumber, formatPointChange, formatWindow } from '../format.js';
 import { CoverageTrend, MeasureSelect, PolarityChart, RankedList, SentimentTrend } from './AnalyticsCharts.jsx';
 
@@ -48,32 +48,32 @@ function AgendaChanges({ daily, topics }) {
   );
 }
 
-function Volume({ analytics }) {
-  return <CoverageTrend daily={analytics.daily} topics={analytics.topics} />;
+function Volume({ analytics, settings, onSettings }) {
+  return <CoverageTrend analytics={analytics} settings={settings} onSettings={onSettings} />;
 }
 
-function AgendaSubtopics({ topics, subtopics }) {
-  const [selection, setSelection] = useState('');
-  const current = topics.find(({ label }) => label === selection) ?? topics[0];
+function AgendaSubtopics({ topics, subtopics, selection, onSelection }) {
+  const current = agendaTopic(topics, selection);
   return (
     <RankedList title="Subtemas por tema" items={subtopics?.[current?.label] ?? []} accent>
-      {current && <MeasureSelect label="Tema principal" value={current.label} onChange={setSelection}
+      {current && <MeasureSelect label="Tema principal" value={current.label} onChange={onSelection}
         options={topics.map(({ label }) => ({ value: label, label }))} />}
       <p className="chart-note">Publicaciones por subtema. Una noticia puede abordar varios subtemas.</p>
     </RankedList>
   );
 }
 
-function Agenda({ analytics, onTopic, onTerm }) {
+function Agenda({ analytics, onTopic, onTerm, settings, onSettings }) {
   return (
     <>
       <div className="analysis-grid">
         <RankedList title="Temas más cubiertos" items={analytics.topics} onSelect={onTopic} />
         <RankedList title="Términos más frecuentes" items={analytics.terms} onSelect={onTerm} accent />
       </div>
-      <AgendaSubtopics topics={analytics.topics} subtopics={analytics.subtopics} />
+      <AgendaSubtopics topics={analytics.topics} subtopics={analytics.subtopics}
+        selection={settings.subtopic} onSelection={subtopic => onSettings({ subtopic })} />
       <AgendaChanges daily={analytics.daily} topics={analytics.topics} />
-      <CoverageTrend daily={analytics.daily} topics={analytics.topics} thematic />
+      <CoverageTrend analytics={analytics} settings={settings} onSettings={onSettings} thematic />
     </>
   );
 }
@@ -114,29 +114,44 @@ function NoData() {
   return <p className="analysis-card no-data">No hay datos de esta dimensión para los filtros seleccionados.</p>;
 }
 
-function Actors({ analytics }) {
-  const [selection, setSelection] = useState('');
-  const [query, setQuery] = useState('');
+function Actors({ analytics, settings, onSettings }) {
+  const { query } = settings;
   const { mentions = [] } = analytics.actors ?? {};
-  const actorId = mentions.some(({ id }) => id === selection) ? selection : '';
-  const { actors, adjectives } = filterActorSummary(analytics.actors, actorId, query);
+  const { actorId, actors, adjectives } = actorView(analytics.actors, settings);
+  const selected = reportAdjectives(analytics.actors, actorId, settings.adjectives).map(({ label }) => label);
   const options = [{ value: '', label: 'Todos los actores' }, ...mentions.map(({ id, label }) => ({ value: id, label }))];
+
+  function toggleAdjective(label) {
+    if (selected.includes(label)) onSettings({ adjectives: selected.filter(value => value !== label) });
+    else if (selected.length < reportListLimit) onSettings({ adjectives: [...selected, label] });
+  }
 
   return (
     <>
       {mentions.length > 0 && <div className="actor-select">
-        <MeasureSelect label="Actor" value={actorId} onChange={setSelection} options={options} />
+        <MeasureSelect label="Actor" value={actorId} onChange={actor => onSettings({ actor })} options={options} />
       </div>}
       <div className="analysis-grid">
         <RankedList title="Publicaciones que mencionan al actor" items={actors} scrollLabel="Actores y publicaciones">
           {query.trim() && <p className="chart-note">Publicaciones donde coinciden el actor y el adjetivo buscado.</p>}
         </RankedList>
-        <RankedList title="Adjetivos calificativos" items={adjectives} accent scrollLabel="Adjetivos y publicaciones">
-          <p className="chart-note">Busca un adjetivo para ver en qué publicaciones aparece junto con los actores.</p>
+        <RankedList title="Adjetivos calificativos" items={adjectives} accent scrollLabel="Adjetivos y publicaciones"
+          toggle={{ selected, onChange: toggleAdjective }}>
+          <p className="chart-note">Busca un adjetivo para cruzarlo con los actores. Marca hasta seis para el PDF.</p>
           <label className="field measure-select">
             <span>Buscar adjetivo</span>
-            <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+            <input type="search" value={query} onChange={event => onSettings({ query: event.target.value })} />
           </label>
+          <div className="report-adjectives">
+            <div>
+              <strong>{selected.length} de {reportListLimit} para el PDF</strong>
+              {selected.length > 0 && <button className="reset" type="button" onClick={() => onSettings({ adjectives: [] })}>Limpiar selección</button>}
+            </div>
+            {selected.length > 0 && <div className="adjective-tags">
+              {selected.map(label => <button type="button" key={label} onClick={() => toggleAdjective(label)}
+                aria-label={`Quitar ${label} del PDF`}>{label}<X size={12} aria-hidden="true" /></button>)}
+            </div>}
+          </div>
           <p className="chart-note" role="status">{formatNumber(adjectives.length)} {adjectives.length === 1 ? 'adjetivo' : 'adjetivos'}.</p>
         </RankedList>
       </div>
@@ -145,30 +160,11 @@ function Actors({ analytics }) {
   );
 }
 
-function Sentiment({ analytics, total, sentimentFilter, onSentiment }) {
+function Sentiment({ analytics, total, sentimentFilter, onSentiment, settings, onSettings }) {
   if (!analytics.sentiment) return <NoData />;
-  const { counts, emotions, breakdown = {}, headlineOnly = 0 } = analytics.sentiment;
+  const { counts, breakdown = {}, headlineOnly = 0 } = analytics.sentiment;
   const classified = sumPolarity(counts);
-  const { polarity: selectedPolarity, sentimentTopic, sentimentSubtopic } = sentimentFilter;
-  const selection = sentimentSubtopic ? selectedPolarity + JSON.stringify([sentimentTopic, sentimentSubtopic]) : selectedPolarity;
-  const views = [{ value: '', label: 'Todas las polaridades', emotions, count: classified }];
-  for (const polarity of POLARITY) {
-    const group = breakdown[polarity];
-    if (!group) continue;
-    const label = POLARITY_LABELS[polarity];
-    views.push({ value: polarity, polarity, label: `${label} · Todos los subtemas`, emotions: group.emotions, count: counts[polarity] });
-    for (const subtopic of group.subtopics) {
-      views.push({ value: subtopic.id, polarity, topic: subtopic.topic, subtopic: subtopic.label,
-        label: `${label} · ${subtopic.topic} · ${subtopic.label}`,
-        emotions: subtopic.emotions, count: subtopic.count });
-    }
-  }
-  if (selection && !views.some(({ value }) => value === selection)) {
-    views.push({ value: selection, polarity: selectedPolarity, topic: sentimentTopic, subtopic: sentimentSubtopic,
-      label: [POLARITY_LABELS[selectedPolarity], sentimentTopic, sentimentSubtopic].filter(Boolean).join(' · '),
-      emotions: [], count: 0 });
-  }
-  const current = views.find(({ value }) => value === selection);
+  const { views, current } = sentimentViews(analytics.sentiment, sentimentFilter);
 
   function selectSentiment(value) {
     const { polarity, topic, subtopic } = views.find(view => view.value === value);
@@ -199,7 +195,7 @@ function Sentiment({ analytics, total, sentimentFilter, onSentiment }) {
         <MeasureSelect label="Consultar emociones y noticias por polaridad o subtema" value={current.value} options={views} onChange={selectSentiment} />
         <p className="chart-note" role="status">{formatNumber(current.count)} {current.count === 1 ? 'publicación' : 'publicaciones'} en esta selección.</p>
       </RankedList>
-      <SentimentTrend daily={analytics.daily} />
+      <SentimentTrend daily={analytics.daily} unit={settings.unit} onUnit={unit => onSettings({ unit })} />
     </>
   );
 }
@@ -215,10 +211,13 @@ const dimensions = [
     description: 'Consulta la polaridad del texto y selecciona un subtema para ver sus emociones predominantes.' },
 ];
 
-export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, onSentiment }) {
+export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, onSentiment, reportFilters, reportBusy }) {
   const [active, setActive] = useState(0);
   const [visited, setVisited] = useState([0]);
   const [resets, setResets] = useState({});
+  const [selections, setSelections] = useState(defaultSelections);
+  const [exporting, setExporting] = useState(false);
+  const [reportError, setReportError] = useState(false);
   const tabs = useRef(null);
   const metrics = [
     { label: 'Publicaciones', value: total },
@@ -233,7 +232,25 @@ export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, 
 
   function resetModule(id) {
     setResets(previous => ({ ...previous, [id]: (previous[id] ?? 0) + 1 }));
+    setSelections(previous => ({ ...previous, [id]: defaultSelections[id] }));
     if (id === 'sentimiento') onSentiment();
+  }
+
+  function changeSettings(id, changes) {
+    setSelections(previous => ({ ...previous, [id]: { ...previous[id], ...changes } }));
+  }
+
+  async function downloadReport() {
+    setExporting(true);
+    setReportError(false);
+    try {
+      const { downloadRadarReport } = await import('../report/radarReport.js');
+      downloadRadarReport({ analytics, total, filters: reportFilters, selections, createdAt: new Date() });
+    } catch {
+      setReportError(true);
+    } finally {
+      setExporting(false);
+    }
   }
 
   function moveTab(event) {
@@ -255,8 +272,14 @@ export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, 
     <section className="analytics-module" id="analitica" aria-labelledby="analytics-heading">
       <div className="module-header">
         <h2 id="analytics-heading">Analítica</h2>
-        <span className="module-meta"><Compass size={15} aria-hidden="true" /> Minería de texto</span>
+        <div className="report-actions">
+          <span className="module-meta"><Compass size={15} aria-hidden="true" /> Minería de texto</span>
+          <button type="button" className="report-button" disabled={reportBusy || exporting} onClick={downloadReport}>
+            <Download size={15} aria-hidden="true" />{exporting ? 'Generando PDF…' : 'Descargar reporte PDF'}
+          </button>
+        </div>
       </div>
+      {reportError && <p className="report-error" role="alert">No se pudo generar el PDF. Vuelve a intentarlo.</p>}
       <div className="module-divider" />
       <dl className="metrics">
         {metrics.map(({ label, value }) => (
@@ -287,7 +310,8 @@ export function Analytics({ analytics, total, onTopic, onTerm, sentimentFilter, 
                 <button type="button" className="reset" onClick={() => resetModule(id)}>Reiniciar módulo</button>
               </header>
               <View key={resets[id] ?? 0} analytics={analytics} total={total} onTopic={onTopic} onTerm={onTerm}
-                sentimentFilter={sentimentFilter} onSentiment={onSentiment} />
+                sentimentFilter={sentimentFilter} onSentiment={onSentiment}
+                settings={selections[id]} onSettings={changes => changeSettings(id, changes)} />
             </>
           )}
         </section>

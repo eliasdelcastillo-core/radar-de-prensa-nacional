@@ -1,13 +1,9 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { formatDate, formatMonth, formatNumber, formatPercent, formatWindow } from '../format.js';
-import { coveragePeriods, emptyPolarity, groupPeriods, POLARITY, POLARITY_LABELS, sumPolarity } from '../data/analysisPeriods.js';
-
-const units = [
-  { value: 'day', label: 'Día' },
-  { value: 'week', label: 'Semana' },
-  { value: 'month', label: 'Mes' },
-];
+import { formatNumber, formatPercent, formatWindow } from '../format.js';
+import { POLARITY, POLARITY_LABELS, sumPolarity } from '../data/analysisPeriods.js';
+import { reportListLimit } from '../data/analysisSelections.js';
+import { comparisonUnit, coverageTrend, formatTrendDate, sentimentTrend, units } from '../data/trendData.js';
 
 export function MeasureSelect({ label, value, options, onChange }) {
   return (
@@ -23,7 +19,7 @@ export function MeasureSelect({ label, value, options, onChange }) {
   );
 }
 
-export function RankedList({ title, items, onSelect, accent = false, selectedId, scrollLabel, children }) {
+export function RankedList({ title, items, onSelect, accent = false, selectedId, scrollLabel, toggle, children }) {
   const max = items[0]?.count || 1;
   return (
     <section className={accent ? 'analysis-card ranked-card ranked-accent' : 'analysis-card ranked-card'}>
@@ -40,7 +36,14 @@ export function RankedList({ title, items, onSelect, accent = false, selectedId,
             );
             return (
               <li key={id ?? label}>
-                {onSelect ? (
+                {toggle ? (
+                  <label className="ranked-label ranked-option">
+                    <input type="checkbox" checked={toggle.selected.includes(label)}
+                      disabled={toggle.selected.length >= reportListLimit && !toggle.selected.includes(label)}
+                      onChange={() => toggle.onChange(label)} />
+                    {row}
+                  </label>
+                ) : onSelect ? (
                   <button type="button" className="ranked-label" aria-pressed={selectedId === undefined ? undefined : selectedId === id}
                     onClick={() => onSelect(id ?? label)}>{row}</button>
                 ) : <div className="ranked-label">{row}</div>}
@@ -57,7 +60,7 @@ export function RankedList({ title, items, onSelect, accent = false, selectedId,
 }
 
 function Units({ unit, onChange, comparison = false }) {
-  const options = comparison ? [...units, { value: 'comparison', label: 'Cambios en la agenda' }] : units;
+  const options = comparison ? [...units, comparisonUnit] : units;
   return (
     <div className="period-switch" role="group" aria-label="Agrupar por">
       {options.map(({ value, label }) => (
@@ -96,20 +99,20 @@ function TopicSelection({ topics, selected, onChange, total, onTotalChange }) {
   );
 }
 
-function ChartTable({ series, columns }) {
+function ChartTable({ rows, columns }) {
   return (
     <details className="chart-data">
       <summary>Ver datos del gráfico</summary>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Datos del gráfico">
         <table className="analysis-table">
           <thead>
-            <tr><th scope="col">Período</th>{columns.map(({ label }) => <th scope="col" key={label}>{label}</th>)}</tr>
+            <tr>{columns.map(label => <th scope="col" key={label}>{label}</th>)}</tr>
           </thead>
           <tbody>
-            {series.map(period => (
-              <tr key={period.key}>
-                <th scope="row">{formatWindow(period)}</th>
-                {columns.map(({ label, getValue }) => <td key={label}>{getValue(period)}</td>)}
+            {rows.map(([period, ...values]) => (
+              <tr key={period}>
+                <th scope="row">{period}</th>
+                {values.map((value, index) => <td key={columns[index + 1]}>{value}</td>)}
               </tr>
             ))}
           </tbody>
@@ -119,11 +122,6 @@ function ChartTable({ series, columns }) {
   );
 }
 
-const topicColors = {
-  Política: '#254d83', Economía: '#aa4820', Coyuntura: '#764e9e',
-  Sociedad: '#18745e', Salud: '#a73963', Internacional: '#746419',
-};
-const totalColor = '#173150';
 const plotHeight = 180;
 
 function TrendLines({ series, lines, unit, tick, formatValue, title }) {
@@ -173,7 +171,7 @@ function TrendLines({ series, lines, unit, tick, formatValue, title }) {
                 if (index !== 0 && index !== last && (index % labelStep || index + labelStep > last)) return null;
                 const anchor = !last ? 'center' : index === 0 ? 'start' : index === last ? 'end' : 'center';
                 return <span key={period.key} data-anchor={anchor} style={{ left: x(index) / 6 + '%' }}>
-                  {unit === 'month' ? formatMonth(period.key) : formatDate(period.from)}
+                  {formatTrendDate(period, unit)}
                 </span>;
               })}
             </div>
@@ -194,51 +192,27 @@ function TrendLines({ series, lines, unit, tick, formatValue, title }) {
   );
 }
 
-export function CoverageTrend({ daily, topics: availableTopics, thematic = false }) {
-  const [grouping, setGrouping] = useState(thematic ? 'comparison' : 'day');
-  const [selected, setSelected] = useState(null);
-  const [showTotal, setShowTotal] = useState(false);
-  const hasTopicCounts = daily.length > 0 && daily.every(day => day.topics);
-  const topics = hasTopicCounts ? availableTopics : [];
-  const comparison = thematic && hasTopicCounts && daily.length >= 2;
-  const unit = grouping === 'comparison' && !comparison ? 'day' : grouping;
-  const visibleTopics = topics.filter(({ label }) => selected === null || selected.includes(label));
-  const formatValue = thematic ? formatPercent : formatNumber;
-  const series = coveragePeriods(daily, visibleTopics, unit);
-  const lines = visibleTopics.map(({ label }) => {
-    const getValue = ({ value }) => thematic
-      ? (value.total ? value.topics[label] / value.total : null)
-      : value.topics[label];
-    return { label, color: topicColors[label] ?? totalColor, values: series.map(getValue), getValue };
-  });
-  if (!thematic && (showTotal || !topics.length)) {
-    const getValue = ({ value }) => value.total;
-    lines.push({ label: 'Total', color: totalColor, values: series.map(getValue), getValue });
-  }
-  const peak = Math.max(0, ...lines.map(({ values }) => values.reduce((highest, value) => Math.max(highest, value ?? 0), 0)));
-  const tick = thematic
-    ? [0.01, 0.025, 0.05, 0.1, 0.15, 0.2, 0.25].find(step => 4 * step >= peak)
-    : Math.max(1, Math.ceil(peak / 4));
-  const title = thematic ? 'Evolución temática' : 'Evolución de la cobertura informativa';
+export function CoverageTrend({ analytics, settings, onSettings, thematic = false }) {
+  const chart = coverageTrend(analytics, settings, thematic);
+  const { topics, comparison, unit, series, lines, title, note, rows, columns } = chart;
+  const { selected, showTotal } = settings;
   return (
     <figure className="analysis-card trend-card">
       <figcaption className="chart-heading">
         <h4>{title}</h4>
-        <Units unit={unit} onChange={setGrouping} comparison={comparison} />
+        <Units unit={unit} onChange={grouping => onSettings({ grouping })} comparison={comparison} />
       </figcaption>
-      {topics.length > 0 && <TopicSelection topics={topics} selected={selected} onChange={setSelected}
-        total={showTotal} onTotalChange={thematic ? undefined : setShowTotal} />}
+      {topics.length > 0 && <TopicSelection topics={topics} selected={selected} onChange={selected => onSettings({ selected })}
+        total={showTotal} onTotalChange={thematic ? undefined : showTotal => onSettings({ showTotal })} />}
       <p className="chart-note">
-        {thematic ? 'Participación de cada tema sobre el total de publicaciones del período' : 'Publicaciones por período'}
+        {note}
         {unit === 'comparison' && ' · Mismas fechas que en Cambios en la agenda'}
       </p>
       {series.length > 0 && lines.length > 0 ? (
         <>
-          <TrendLines series={series} lines={lines} unit={unit} tick={tick} formatValue={formatValue} title={title} />
+          <TrendLines {...chart} />
           {!series.some(({ value }) => value.total) && <p className="no-measure">Sin publicaciones en el período seleccionado.</p>}
-          <ChartTable series={series} columns={lines.map(({ label, getValue }) => ({
-            label, getValue: period => getValue(period) === null ? '—' : formatValue(getValue(period)),
-          }))} />
+          <ChartTable rows={rows} columns={columns} />
         </>
       ) : <p className="no-measure">{topics.length ? 'Selecciona al menos una serie para graficar.' : 'Sin publicaciones en la selección.'}</p>}
     </figure>
@@ -268,39 +242,20 @@ export function PolarityChart({ counts }) {
   );
 }
 
-export function SentimentTrend({ daily }) {
-  const [unit, setUnit] = useState('week');
-  if (!daily.length || !daily.every(day => day.sentiment)) return null;
-  const series = groupPeriods(daily, unit, days => {
-    const counts = emptyPolarity();
-    for (const day of days) {
-      for (const polarity of POLARITY) counts[polarity] += day.sentiment[polarity];
-    }
-    return counts;
-  });
+export function SentimentTrend({ daily, unit, onUnit }) {
+  const chart = sentimentTrend(daily, unit);
+  const { series, title, note, countRows, countColumns } = chart;
   if (!series.some(period => sumPolarity(period.value))) return null;
-  const title = 'Evolución del tono informativo';
-  const lines = POLARITY.map(polarity => ({
-    label: POLARITY_LABELS[polarity],
-    color: `var(--${polarity})`,
-    values: series.map(({ value }) => {
-      const total = sumPolarity(value);
-      return total ? value[polarity] / total : null;
-    }),
-  }));
 
   return (
     <figure className="analysis-card trend-card">
       <figcaption className="chart-heading">
         <h4>{title}</h4>
-        <Units unit={unit} onChange={setUnit} />
+        <Units unit={unit} onChange={onUnit} />
       </figcaption>
-      <p className="chart-note">Proporción entre las publicaciones con tono clasificado en cada período.</p>
-      <TrendLines series={series} lines={lines} unit={unit} tick={0.25} formatValue={formatPercent} title={title} />
-      <ChartTable series={series} columns={POLARITY.map(polarity => ({
-        label: POLARITY_LABELS[polarity],
-        getValue: period => formatNumber(period.value[polarity]),
-      }))} />
+      <p className="chart-note">{note}</p>
+      <TrendLines {...chart} />
+      <ChartTable rows={countRows} columns={countColumns} />
     </figure>
   );
 }

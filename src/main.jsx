@@ -91,7 +91,8 @@ function App() {
           <div className="workspace" aria-busy={loading}>
             <Analytics analytics={overview.analytics} total={overview.total}
               onTopic={topic => updateFilter('topic', topic)} onTerm={term => updateFilter('q', term)}
-              sentimentFilter={filters} onSentiment={updateSentiment} />
+              sentimentFilter={filters} onSentiment={updateSentiment} reportFilters={snapshot.filters}
+              reportBusy={loading || filters !== snapshot.filters} />
             <News articles={overview.articles} total={overview.newsTotal ?? overview.total} page={snapshot.filters.page} pageSize={PAGE_SIZE}
               department={snapshot.filters.department} sentimentFilter={snapshot.filters} onClearSentiment={() => updateSentiment()}
               onPage={page => setFilters(current => ({ ...current, page }))} />

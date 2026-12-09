@@ -308,6 +308,22 @@ ul { padding: 0; list-style: none; }
 .analysis-tabs button[aria-selected="true"] { border-color: var(--navy); color: var(--surface); background: var(--navy); }
 .analysis-tabs svg { flex: none; }
 .analysis-panel:not([hidden]) { display: grid; gap: 12px; padding-top: 19px; }
+.report-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 10px; }
+.report-button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 9px;
+  border: 1px solid var(--navy);
+  border-radius: 4px;
+  background: var(--navy);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+}
+.report-button:enabled:hover { background: var(--accent-dark); }
+.report-button:disabled { opacity: .65; cursor: wait; }
+.report-error { margin-top: 5px; color: var(--negative); font-size: 12px; }
 .analysis-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 7px 12px; }
 .analysis-heading h3 { font: 640 31px/1.05 var(--serif); letter-spacing: -.027em; }
 .analysis-heading p { margin-top: 4px; color: var(--muted); font-size: 13px; }
@@ -448,6 +464,23 @@ ul { padding: 0; list-style: none; }
 }
 .ranked-label:is(button):hover > span:first-child { text-decoration: underline; text-underline-offset: 2px; }
 .ranked-label:focus-visible { outline-offset: -1px; }
+.ranked-option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.ranked-option input { accent-color: var(--navy); }
+.report-adjectives { margin-top: 8px; font-size: 12px; }
+.report-adjectives > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; }
+.report-adjectives .adjective-tags { gap: 4px; margin-top: 4px; }
+.adjective-tags button {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  padding: 2px 5px;
+  border: 1px solid var(--control-rule);
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--accent-dark);
+  font-size: 11px;
+}
+.adjective-tags button:hover { background: var(--blue-tint); }
 .ranked-value { display: inline-flex; gap: 6px; align-items: baseline; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ranked-type { display: block; color: var(--muted); font-weight: 500; }
 .ranked-track { height: 4px; border-radius: 99px; background: var(--blue-tint); }
